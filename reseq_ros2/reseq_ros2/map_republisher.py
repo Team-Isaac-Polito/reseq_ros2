@@ -20,7 +20,6 @@ import math
 
 import rclpy
 from nav_msgs.msg import MapMetaData, OccupancyGrid
-from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from tf2_msgs.msg import TFMessage

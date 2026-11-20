@@ -83,8 +83,12 @@ class FtlController(Node):
         # Commanded yaw angles per joint (stores URDF joint angles)
         self.yaw_commands = [0.0] * self.n_joints
         self.yaw_targets = [0.0] * self.n_joints
-        self.joint_vel_limit = self.declare_parameter('joint_vel_limit', 3.14).get_parameter_value().double_value
-        self.smoothness = self.declare_parameter('smoothness', 0.6).get_parameter_value().double_value
+        self.joint_vel_limit = (
+            self.declare_parameter('joint_vel_limit', 3.14).get_parameter_value().double_value
+        )
+        self.smoothness = (
+            self.declare_parameter('smoothness', 0.6).get_parameter_value().double_value
+        )
 
         # Track previous sign to detect direction changes and flush the path buffer
         self._prev_sign = 1
@@ -226,10 +230,7 @@ class FtlController(Node):
 
         if self.passive_yaw:
             now = walltime.monotonic()
-            if any(
-                stamp is None or now - stamp > 0.5
-                for stamp in self.yaw_feedback_at[1:]
-            ):
+            if any(stamp is None or now - stamp > 0.5 for stamp in self.yaw_feedback_at[1:]):
                 # Never propagate with assumed joint angles on a passive robot.
                 for pub in self.controller_pubs:
                     pub.publish(TwistStamped())
@@ -362,7 +363,9 @@ class FtlController(Node):
                         rear_heading = self._interp_heading(
                             rear_dist, self._bwd_dist, self._bwd_heading
                         )
-                    ftl_angle = atan2(sin(rear_heading - front_heading), cos(rear_heading - front_heading))
+                    ftl_angle = atan2(
+                        sin(rear_heading - front_heading), cos(rear_heading - front_heading)
+                    )
                     if sign == -1:
                         ftl_angle = -ftl_angle
                     ftl_angle = max(-YAW_LIMIT, min(YAW_LIMIT, ftl_angle))
@@ -380,10 +383,7 @@ class FtlController(Node):
                         target = 0.0
                     else:
                         previous_ftl_angle = ftl_angles[j - 1]
-                        target = (
-                            (1.0 - blend_ratio) * ftl_angle
-                            + blend_ratio * previous_ftl_angle
-                        )
+                        target = (1.0 - blend_ratio) * ftl_angle + blend_ratio * previous_ftl_angle
 
                 target = max(-YAW_LIMIT, min(YAW_LIMIT, target))
 
@@ -395,9 +395,7 @@ class FtlController(Node):
                     target_alpha = min(1.0, path_step / self.module_spacing)
                 else:
                     target_alpha = 1.0
-                self.yaw_targets[cmd_idx] += target_alpha * (
-                    target - self.yaw_targets[cmd_idx]
-                )
+                self.yaw_targets[cmd_idx] += target_alpha * (target - self.yaw_targets[cmd_idx])
 
                 # Rate-limit the command change to match physical joint velocity.
                 max_delta = self.joint_vel_limit * dt
@@ -497,13 +495,9 @@ class FtlController(Node):
         follower_arm = self.b if reverse else self.a
         yaw_angle = -joint_yaw  # Transform from source to follower frame.
 
-        linear_out = (
-            linear_vel * cos(yaw_angle)
-            + source_arm * angular_vel * sin(yaw_angle)
-        )
+        linear_out = linear_vel * cos(yaw_angle) + source_arm * angular_vel * sin(yaw_angle)
         angular_out = (
-            linear_vel * sin(yaw_angle)
-            - source_arm * angular_vel * cos(yaw_angle)
+            linear_vel * sin(yaw_angle) - source_arm * angular_vel * cos(yaw_angle)
         ) / follower_arm
         return linear_out, angular_out
 

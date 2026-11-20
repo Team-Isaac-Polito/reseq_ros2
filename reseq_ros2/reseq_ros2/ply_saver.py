@@ -14,7 +14,6 @@ with pointcloud.enable:=true also uses RELIABLE, so this works on both platforms
 """
 
 from pathlib import Path
-from std_msgs.msg import Header
 
 import numpy as np
 import rclpy
@@ -27,8 +26,8 @@ from rclpy.qos import (
     QoSProfile,
     QoSReliabilityPolicy,
 )
-from sensor_msgs.msg import LaserScan, PointCloud2
-from sensor_msgs.msg import PointField
+from sensor_msgs.msg import LaserScan, PointCloud2, PointField
+from std_msgs.msg import Header
 
 
 def _parse_xyz_rgb(msg: PointCloud2):
@@ -136,7 +135,9 @@ class PlySaver(Node):
 
         # Wait for map frame to exist before processing
         self._wait_for_map = self.get_parameter('wait_for_map').get_parameter_value().bool_value
-        self._map_timeout_sec = self.get_parameter('map_timeout_sec').get_parameter_value().double_value
+        self._map_timeout_sec = (
+            self.get_parameter('map_timeout_sec').get_parameter_value().double_value
+        )
         self._map_frame_exists = False
         self._map_wait_timer = None
 
