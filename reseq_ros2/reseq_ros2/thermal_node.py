@@ -1,5 +1,3 @@
-import time
-
 try:
     import adafruit_mlx90640
     import board
@@ -139,21 +137,42 @@ class ThermalCameraNode(Node):
         info.d = [0.0, 0.0, 0.0, 0.0, 0.0]
         # Intrinsic camera matrix K (3x3)
         info.k = [
-            float(self.fx), 0.0, float(self.cx),
-            0.0, float(self.fy), float(self.cy),
-            0.0, 0.0, 1.0,
+            float(self.fx),
+            0.0,
+            float(self.cx),
+            0.0,
+            float(self.fy),
+            float(self.cy),
+            0.0,
+            0.0,
+            1.0,
         ]
         # Rectification matrix R (3x3 identity)
         info.r = [
-            1.0, 0.0, 0.0,
-            0.0, 1.0, 0.0,
-            0.0, 0.0, 1.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
         ]
         # Projection matrix P (3x4)
         info.p = [
-            float(self.fx), 0.0, float(self.cx), 0.0,
-            0.0, float(self.fy), float(self.cy), 0.0,
-            0.0, 0.0, 1.0, 0.0,
+            float(self.fx),
+            0.0,
+            float(self.cx),
+            0.0,
+            0.0,
+            float(self.fy),
+            float(self.cy),
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
         ]
         return info
 

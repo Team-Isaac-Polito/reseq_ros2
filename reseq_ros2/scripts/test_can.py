@@ -48,7 +48,7 @@ def print_results(t):
         for msg_id, received in messages[addr].items():
             print(
                 f'+ {descriptions[msg_id]} ({hex(msg_id)}): {d[bool(received)]}',
-                f'{received/t} Hz {fq(received/t)}',
+                f'{received / t} Hz {fq(received / t)}',
                 sep=' | ',
             )
             if received != 0:

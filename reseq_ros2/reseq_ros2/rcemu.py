@@ -9,10 +9,7 @@ from rclpy.node import Node
 
 from reseq_interfaces.msg import Remote
 
-BUTTON_NAMES = [
-    "S1", "S2", "S3", "S4", "S5",
-    "BGREEN", "BBLACK", "BRED", "BWHITE", "BBLUE"
-]
+BUTTON_NAMES = ['S1', 'S2', 'S3', 'S4', 'S5', 'BGREEN', 'BBLACK', 'BRED', 'BWHITE', 'BBLUE']
 BUTTON_COUNT = len(BUTTON_NAMES)
 BUTTON_DEFAULTS = [False, False, False, False, False, True, True, True, True, True]
 
@@ -21,6 +18,7 @@ DEFAULT_INCREMENT = 0.1
 AXIS_EPS = 0.01
 
 settings = termios.tcgetattr(sys.stdin.fileno())
+
 
 @contextmanager
 def raw_mode(file):
@@ -89,7 +87,7 @@ class RCEmulator(Node):
             else:
                 key = ''
         return key
-    
+
     def _request_exit(self):
         msg = Remote()
         msg.buttons = BUTTON_DEFAULTS.copy()

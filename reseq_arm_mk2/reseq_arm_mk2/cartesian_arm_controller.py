@@ -155,7 +155,9 @@ def _rotation_matrix_from_rpy(roll: float, pitch: float, yaw: float) -> np.ndarr
     return rz @ ry @ rx
 
 
-def _rotation_error_vector(current_rotation: np.ndarray, desired_rotation: np.ndarray) -> np.ndarray:
+def _rotation_error_vector(
+    current_rotation: np.ndarray, desired_rotation: np.ndarray
+) -> np.ndarray:
     """Return the base-frame angular correction from current to desired orientation."""
     r_err = desired_rotation @ current_rotation.T
     cos_theta = float(np.clip((np.trace(r_err) - 1.0) * 0.5, -1.0, 1.0))
@@ -296,7 +298,9 @@ def _rotation_mode_angular_velocity(
     return max_angular_vel * np.array(
         [
             filtered_cmd[0],  # forward/back stick rolls around tool X
-            -filtered_cmd[2],  # Z control tilts around tool Y (negated for correct up/down direction)
+            -filtered_cmd[
+                2
+            ],  # Z control tilts around tool Y (negated for correct up/down direction)
             filtered_cmd[1],  # left/right stick pans around tool Z
         ],
         dtype=float,
@@ -483,9 +487,7 @@ def _solve_prioritized_task_velocity(
     dq_secondary *= float(np.clip(secondary_scale, 0.0, 1.0))
 
     dq_candidate = dq + dq_secondary
-    dq_candidate = _clamp_joint_velocity_to_limits(
-        current_q, dq_candidate, q_lo, q_hi, dt
-    )
+    dq_candidate = _clamp_joint_velocity_to_limits(current_q, dq_candidate, q_lo, q_hi, dt)
     return dq_candidate, joints_clipped, vel_scale
 
 
@@ -668,14 +670,8 @@ def _lower_elbow_command_spends_stop_reserve(
     if len(current_q) < 5 or len(dq) < 5:
         return False
 
-    shoulder_spends = (
-        current_q[0] <= q_lo[0] + shoulder_reserve
-        and dq[0] < -1e-6
-    )
-    wrist_spends = (
-        current_q[4] <= q_lo[4] + wrist_reserve
-        and dq[4] < -1e-6
-    )
+    shoulder_spends = current_q[0] <= q_lo[0] + shoulder_reserve and dq[0] < -1e-6
+    wrist_spends = current_q[4] <= q_lo[4] + wrist_reserve and dq[4] < -1e-6
     return bool(shoulder_spends or wrist_spends)
 
 
@@ -688,8 +684,7 @@ def _is_lower_elbow_hard_corner(
     if len(current_q) < 5:
         return False
     return bool(
-        current_q[0] <= q_lo[0] + shoulder_margin
-        or current_q[4] <= q_lo[4] + wrist_margin
+        current_q[0] <= q_lo[0] + shoulder_margin or current_q[4] <= q_lo[4] + wrist_margin
     )
 
 
@@ -710,7 +705,9 @@ def _dominant_z_lift_velocity(
 
     elbow_distance = float(current_q[2] - q_lo[2])
     elbow_fold = float(np.clip((elbow_margin - elbow_distance) / elbow_margin, 0.0, 1.0))
-    shoulder_fold = float(np.clip((shoulder_unfolded - current_q[0]) / shoulder_unfolded, 0.0, 1.0))
+    shoulder_fold = float(
+        np.clip((shoulder_unfolded - current_q[0]) / shoulder_unfolded, 0.0, 1.0)
+    )
     strength = max(elbow_fold, shoulder_fold)
     if strength <= 0.0:
         return lifted
@@ -777,10 +774,7 @@ def _linear_command_target_dt(
     cart_vel_cmd: np.ndarray,
     deadzone: float,
 ) -> float:
-    if (
-        command_mode == 'trajectory'
-        and _is_dominant_positive_z_command(cart_vel_cmd, deadzone)
-    ):
+    if command_mode == 'trajectory' and _is_dominant_positive_z_command(cart_vel_cmd, deadzone):
         return control_dt
     return horizon
 
@@ -1258,13 +1252,10 @@ class CartesianArmController(Node):
             self._next_q_from_dq(current_q, dq, self._dt, active_dofs)
         )
         achieved_task_vel = linear_task_jacobian @ dq[:active_dofs]
-        if (
-            next_error is None
-            or (
-                _forward_progress_is_acceptable(current_error, next_error)
-                and _task_velocity_direction_is_acceptable(
-                    linear_task_vel, achieved_task_vel, deadzone
-                )
+        if next_error is None or (
+            _forward_progress_is_acceptable(current_error, next_error)
+            and _task_velocity_direction_is_acceptable(
+                linear_task_vel, achieved_task_vel, deadzone
             )
         ):
             return dq, [], 1.0, current_error, next_error
@@ -1313,13 +1304,7 @@ class CartesianArmController(Node):
             direction_ok = _task_velocity_direction_is_acceptable(
                 linear_task_vel, candidate_task_vel, deadzone
             )
-            if (
-                direction_ok
-                and (
-                    not best_preserves_direction
-                    or candidate_error < best_error
-                )
-            ):
+            if direction_ok and (not best_preserves_direction or candidate_error < best_error):
                 best_dq = candidate_dq
                 best_error = candidate_error
                 best_scale = translation_scale
@@ -1330,10 +1315,7 @@ class CartesianArmController(Node):
                 best_error = candidate_error
                 best_scale = translation_scale
                 best_clipped = candidate_clipped
-            if (
-                direction_ok
-                and _forward_progress_is_acceptable(current_error, candidate_error)
-            ):
+            if direction_ok and _forward_progress_is_acceptable(current_error, candidate_error):
                 return (
                     candidate_dq,
                     [*candidate_clipped, f'forward_guard:{translation_scale:.2f}'],
@@ -1824,7 +1806,8 @@ class CartesianArmController(Node):
                     self.get_parameter('linear_posture_gain').get_parameter_value().double_value
                 )
                 posture_vel = _clip_vector(
-                    posture_gain * (self._linear_posture_target[:active_dofs] - solve_q[:active_dofs]),
+                    posture_gain
+                    * (self._linear_posture_target[:active_dofs] - solve_q[:active_dofs]),
                     0.35 * max_jv,
                 )
                 secondary_jacobian, secondary_vel = _append_secondary_task(
@@ -1862,7 +1845,9 @@ class CartesianArmController(Node):
                 world_z = np.array([0.0, 0.0, 1.0])
                 tilt_axis_raw = np.cross(world_z, roll_axis)
                 tilt_norm = np.linalg.norm(tilt_axis_raw)
-                tilt_axis = tilt_axis_raw / tilt_norm if tilt_norm > 0.1 else current_rotation[:, 1]
+                tilt_axis = (
+                    tilt_axis_raw / tilt_norm if tilt_norm > 0.1 else current_rotation[:, 1]
+                )
                 # Yaw/pan: always around base-frame vertical Z.
                 angular_vel = (
                     tool_angular_vel[0] * roll_axis
@@ -1874,7 +1859,7 @@ class CartesianArmController(Node):
             # Soft-stop pan when q1 approaches ±90° so the arm cannot swing to the rear.
             q1 = float(solve_q[1]) if len(solve_q) > 1 else 0.0
             pan_limit = np.pi / 2  # 90°
-            pan_margin = 0.15      # start fading 0.15 rad before the limit
+            pan_margin = 0.15  # start fading 0.15 rad before the limit
             pan_distance = pan_limit - abs(q1)
             pan_scale = float(np.clip(pan_distance / pan_margin, 0.0, 1.0))
             yaw_component = angular_vel[2]
@@ -1949,16 +1934,18 @@ class CartesianArmController(Node):
                     q_lo_rot[1] = self._q_lo[4] + q4_buf
                     q_hi_rot[1] = self._q_hi[4] - q4_buf
 
-                    dq_wrist, joints_clipped, vel_scale = _solve_task_velocity_with_limit_redistribution(
-                        current_q=solve_q[3:6],
-                        task_jacobian=wrist_jacobian,
-                        cart_vel=primary_vel,
-                        q_lo=q_lo_rot,
-                        q_hi=q_hi_rot,
-                        dt=self._dt,
-                        max_joint_vel=max_jv,
-                        damping=lam,
-                        joint_weights=wrist_weights_rot,
+                    dq_wrist, joints_clipped, vel_scale = (
+                        _solve_task_velocity_with_limit_redistribution(
+                            current_q=solve_q[3:6],
+                            task_jacobian=wrist_jacobian,
+                            cart_vel=primary_vel,
+                            q_lo=q_lo_rot,
+                            q_hi=q_hi_rot,
+                            dt=self._dt,
+                            max_joint_vel=max_jv,
+                            damping=lam,
+                            joint_weights=wrist_weights_rot,
+                        )
                     )
                     dq[3:6] = dq_wrist
             else:
@@ -2029,14 +2016,11 @@ class CartesianArmController(Node):
                 )
                 achieved_z_vel = float((z_jacobian @ dq[:active_dofs])[0])
 
-            if (
-                abs(desired_z_vel) > deadzone
-                and (
-                    achieved_z_vel * desired_z_vel <= 0.0
-                    or (
-                        _is_dominant_positive_z_command(cart_vel_cmd, deadzone)
-                        and achieved_z_vel < min_z_progress
-                    )
+            if abs(desired_z_vel) > deadzone and (
+                achieved_z_vel * desired_z_vel <= 0.0
+                or (
+                    _is_dominant_positive_z_command(cart_vel_cmd, deadzone)
+                    and achieved_z_vel < min_z_progress
                 )
             ):
                 z_only_dq, z_only_clipped, z_only_scale = _solve_directional_z_velocity(
@@ -2051,9 +2035,7 @@ class CartesianArmController(Node):
                     joint_weights=joint_weights,
                 )
                 z_only_vel = float((z_jacobian @ z_only_dq[:active_dofs])[0])
-                if (
-                    z_only_vel * desired_z_vel > 0.0
-                ):
+                if z_only_vel * desired_z_vel > 0.0:
                     dq = z_only_dq
                     joints_clipped = [*joints_clipped, *z_only_clipped, 'Z↕guard']
                     vel_scale = min(vel_scale, z_only_scale)
@@ -2087,16 +2069,18 @@ class CartesianArmController(Node):
                 achieved_x_vel = float((x_jacobian @ dq[:active_dofs])[0])
 
             if desired_x_vel > deadzone and achieved_x_vel <= 0.0:
-                x_only_dq, x_only_clipped, x_only_scale = _solve_task_velocity_with_limit_redistribution(
-                    current_q=solve_q[:active_dofs],
-                    task_jacobian=x_jacobian,
-                    cart_vel=np.array([desired_x_vel]),
-                    q_lo=self._q_lo[:active_dofs],
-                    q_hi=self._q_hi[:active_dofs],
-                    dt=self._dt,
-                    max_joint_vel=max_jv,
-                    damping=lam,
-                    joint_weights=joint_weights,
+                x_only_dq, x_only_clipped, x_only_scale = (
+                    _solve_task_velocity_with_limit_redistribution(
+                        current_q=solve_q[:active_dofs],
+                        task_jacobian=x_jacobian,
+                        cart_vel=np.array([desired_x_vel]),
+                        q_lo=self._q_lo[:active_dofs],
+                        q_hi=self._q_hi[:active_dofs],
+                        dt=self._dt,
+                        max_joint_vel=max_jv,
+                        damping=lam,
+                        joint_weights=joint_weights,
+                    )
                 )
                 x_only_vel = float((x_jacobian @ x_only_dq[:active_dofs])[0])
                 if x_only_vel > 0.0:
@@ -2395,7 +2379,9 @@ class CartesianArmController(Node):
             current_q = self._q_continuous if self._q_continuous is not None else self._q
             self._ee_pos_ref = self._get_ee_pos(current_q).copy()
         res.success = True
-        res.message = 'End-effector mode -> LINEAR' if req.data else 'End-effector mode -> ROTATION'
+        res.message = (
+            'End-effector mode -> LINEAR' if req.data else 'End-effector mode -> ROTATION'
+        )
         self.get_logger().info(res.message)
         return res
 

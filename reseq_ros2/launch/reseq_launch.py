@@ -2,9 +2,15 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import (DeclareLaunchArgument, EmitEvent, ExecuteProcess,
-                            IncludeLaunchDescription, LogInfo, OpaqueFunction,
-                            RegisterEventHandler)
+from launch.actions import (
+    DeclareLaunchArgument,
+    EmitEvent,
+    ExecuteProcess,
+    IncludeLaunchDescription,
+    LogInfo,
+    OpaqueFunction,
+    RegisterEventHandler,
+)
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.launch_description_sources import (
@@ -31,7 +37,6 @@ def launch_setup(context, *args, **kwargs):
 
     # add optional nodes for sensors
     sensors_enabled = LaunchConfiguration('sensors').perform(context)
-    digital_twin_enabled = LaunchConfiguration('d_twin').perform(context)
     autonomy_enabled = LaunchConfiguration('autonomy').perform(context)
     map_file = LaunchConfiguration('map_file').perform(context).strip()
     use_static_map = bool(map_file)
@@ -50,7 +55,6 @@ def launch_setup(context, *args, **kwargs):
     arm_max_joint_vel = LaunchConfiguration('arm_max_joint_vel').perform(context)
     arm_robot_forward_rpy = LaunchConfiguration('arm_robot_forward_rpy').perform(context)
     arm_arg = LaunchConfiguration('arm').perform(context=context)
-    arm = True if arm_arg == 'true' else False
 
     # Core launch file
     core_launch_file = os.path.join(
