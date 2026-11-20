@@ -79,10 +79,14 @@ class FtlController(Node):
 
         # Commanded yaw angles per joint (stores URDF joint angles)
         self.yaw_commands = [0.0] * self.n_joints
-        self.joint_vel_limit = self.declare_parameter('joint_vel_limit', 3.14).get_parameter_value().double_value
+        self.joint_vel_limit = (
+            self.declare_parameter('joint_vel_limit', 3.14).get_parameter_value().double_value
+        )
 
         # Smoothness: per-joint blend between FTL angle and previous joint's command.
-        self.smoothness = self.declare_parameter('smoothness', 0.6).get_parameter_value().double_value
+        self.smoothness = (
+            self.declare_parameter('smoothness', 0.6).get_parameter_value().double_value
+        )
 
         # Track previous sign to detect direction changes and flush the path buffer
         self._prev_sign = 1
@@ -343,7 +347,9 @@ class FtlController(Node):
                         rear_heading = self._interp_heading(
                             rear_dist, self._bwd_dist, self._bwd_heading
                         )
-                    ftl_angle = atan2(sin(rear_heading - front_heading), cos(rear_heading - front_heading))
+                    ftl_angle = atan2(
+                        sin(rear_heading - front_heading), cos(rear_heading - front_heading)
+                    )
                     if sign == 1:
                         ftl_angle = -ftl_angle
                     ftl_angle = max(-YAW_LIMIT, min(YAW_LIMIT, ftl_angle))
@@ -461,13 +467,8 @@ class FtlController(Node):
         """Compute the next module velocity in the selected traversal direction."""
         if reverse:
             return (
-                linear_vel * cos(yaw_angle)
-                + self.b * angular_vel * sin(yaw_angle),
-                (
-                    linear_vel * sin(yaw_angle)
-                    - self.b * angular_vel * cos(yaw_angle)
-                )
-                / self.a,
+                linear_vel * cos(yaw_angle) + self.b * angular_vel * sin(yaw_angle),
+                (linear_vel * sin(yaw_angle) - self.b * angular_vel * cos(yaw_angle)) / self.a,
             )
 
         linear_out = linear_vel * cos(yaw_angle) + self.a * angular_vel * sin(yaw_angle)

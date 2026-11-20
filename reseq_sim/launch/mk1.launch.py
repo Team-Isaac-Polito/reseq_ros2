@@ -31,7 +31,13 @@ def generate_launch_description():
 
     gazebo_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            [os.path.join(get_package_share_directory(package_name=package_name), 'launch', 'gazebo_launch.py')]
+            [
+                os.path.join(
+                    get_package_share_directory(package_name=package_name),
+                    'launch',
+                    'gazebo_launch.py',
+                )
+            ]
         )
     )
 

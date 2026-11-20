@@ -9,7 +9,6 @@ the app gets a normal fresh OccupancyGrid without requiring a reconnect.
 
 import rclpy
 from nav_msgs.msg import MapMetaData, OccupancyGrid
-from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 

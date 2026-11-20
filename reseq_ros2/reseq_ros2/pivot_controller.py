@@ -12,13 +12,17 @@ class PivotController(Node):
         super().__init__('pivot_controller')
 
         # Declare addresses parameter with description for more context
-        address_descriptor = ParameterDescriptor(description="List of HEX integers 0xYX.\nY digit represents the mk version ({1, 2}).\nX digit represents the module number ({1, 2, 3, ...})")
-        addresses = (
-            self.declare_parameter('modules', [0], address_descriptor).get_parameter_value().integer_array_value
+        address_descriptor = ParameterDescriptor(
+            description='List of HEX integers 0xYX.\nY digit represents the mk version ({1, 2}).\nX digit represents the module number ({1, 2, 3, ...})'
         )
-        modules = list(map(lambda a: a%16, addresses))
-        self.get_logger().debug(f"addresses (decimal): {addresses}")
-        self.get_logger().debug(f"modules: {modules}")
+        addresses = (
+            self.declare_parameter('modules', [0], address_descriptor)
+            .get_parameter_value()
+            .integer_array_value
+        )
+        modules = list(map(lambda a: a % 16, addresses))
+        self.get_logger().debug(f'addresses (decimal): {addresses}')
+        self.get_logger().debug(f'modules: {modules}')
 
         # Publishers for sending motor commands to individual modules
         self.head_publisher = self.create_publisher(TwistStamped, 'diff_controller1/cmd_vel', 10)

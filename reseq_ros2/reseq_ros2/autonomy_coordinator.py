@@ -4,7 +4,8 @@ import math
 import traceback
 
 import rclpy
-from geometry_msgs.msg import Point32, Polygon as PolygonMsg, PoseStamped, Twist
+from geometry_msgs.msg import Point32, PoseStamped, Twist
+from geometry_msgs.msg import Polygon as PolygonMsg
 from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import Path
 from rclpy.action import ActionClient
@@ -13,6 +14,7 @@ from std_msgs.msg import Bool, String
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from reseq_interfaces.srv import SetMode
+
 
 class AutonomyCoordinator(Node):
     def __init__(self):
@@ -109,20 +111,18 @@ class AutonomyCoordinator(Node):
         via the footprint_topic parameter.  At 10 Hz this keeps the footprint
         accurate as the snake bends through turns.
         """
-        hw = 0.12   # half-width of robot body (m)
-        hl = 0.15   # extension beyond chassis1/chassis4 centre (m)
+        hw = 0.12  # half-width of robot body (m)
+        hl = 0.15  # extension beyond chassis1/chassis4 centre (m)
 
         try:
-            t4 = self.tf_buffer.lookup_transform(
-                'base_link', 'chassis4_link', rclpy.time.Time()
-            )
+            t4 = self.tf_buffer.lookup_transform('base_link', 'chassis4_link', rclpy.time.Time())
             c4x = t4.transform.translation.x
             c4y = t4.transform.translation.y
         except TransformException:
             # Fallback: straight configuration
             c4x, c4y = -1.26, 0.0
 
-        dist = math.sqrt(c4x ** 2 + c4y ** 2)
+        dist = math.sqrt(c4x**2 + c4y**2)
         if dist < 0.01:
             fx, fy = 1.0, 0.0
         else:
@@ -134,10 +134,10 @@ class AutonomyCoordinator(Node):
 
         # 4 corners of the parallelogram (counter-clockwise)
         corners = [
-            (hl * fx + hw * px,             hl * fy + hw * py),              # chassis1 front-left
-            (c4x - hl * fx + hw * px,       c4y - hl * fy + hw * py),        # chassis4 rear-left
-            (c4x - hl * fx - hw * px,       c4y - hl * fy - hw * py),        # chassis4 rear-right
-            (hl * fx - hw * px,             hl * fy - hw * py),              # chassis1 front-right
+            (hl * fx + hw * px, hl * fy + hw * py),  # chassis1 front-left
+            (c4x - hl * fx + hw * px, c4y - hl * fy + hw * py),  # chassis4 rear-left
+            (c4x - hl * fx - hw * px, c4y - hl * fy - hw * py),  # chassis4 rear-right
+            (hl * fx - hw * px, hl * fy - hw * py),  # chassis1 front-right
         ]
 
         msg = PolygonMsg()

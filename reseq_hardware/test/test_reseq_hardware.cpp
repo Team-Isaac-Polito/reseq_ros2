@@ -63,5 +63,3 @@ TEST_F(TestGenericSystem, load_generic_system_2dof)
     FAIL() << "Exception during test: " << e.what();
   }
 }
-
-

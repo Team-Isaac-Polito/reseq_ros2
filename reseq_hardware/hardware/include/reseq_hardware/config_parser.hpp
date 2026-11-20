@@ -2,8 +2,8 @@
 
 #include <map>     // for map
 #include <string>  // for string
-namespace reseq_hardware { struct CanID; }
-namespace reseq_hardware { struct CanMessageMapping; }
+namespace reseq_hardware {struct CanID;}
+namespace reseq_hardware {struct CanMessageMapping;}
 
 namespace reseq_hardware
 {

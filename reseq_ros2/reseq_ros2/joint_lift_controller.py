@@ -37,7 +37,6 @@ Parameters:
 """
 
 import math
-import traceback
 
 import numpy as np
 import rclpy
@@ -154,11 +153,6 @@ class JointLiftController(Node):
 
         # Check LiDAR for body-like close points
         ranges = np.array(self._last_scan.ranges)
-        angles = np.linspace(
-            self._last_scan.angle_min,
-            self._last_scan.angle_max,
-            len(ranges),
-        )
 
         # Points very close to the robot (within body extent)
         body_mask = (ranges > 0.05) & (ranges < 0.35)

@@ -1,5 +1,3 @@
-import time
-
 import adafruit_mlx90640
 import board
 import busio
