@@ -1,4 +1,5 @@
 [![ROS2 CI/CD](https://github.com/Team-Isaac-Polito/reseq_ros2/actions/workflows/ros-ci.yaml/badge.svg)](https://github.com/Team-Isaac-Polito/reseq_ros2/actions/workflows/ros-ci.yaml)
+[![CI](https://github.com/Team-Isaac-Polito/reseq_ros2/actions/workflows/ci.yaml/badge.svg)](https://github.com/Team-Isaac-Polito/reseq_ros2/actions/workflows/ci.yaml)
 
 # reseq_ros2
 
@@ -40,23 +41,57 @@ rosdep install -iy --from-path src --rosdistro jazzy
 
 ## Development dependencies
 
-Install dependencies to manually inspect and test the environment:
+Install the tools to inspect the robot and to run the same lint and format checks as CI:
 
 ```bash
-sudo apt install -y can-utils ros-humble-rviz2 python3-flake8 python3-flake8-blind-except python3-flake8-builtins python3-flake8-class-newline python3-flake8-comprehensions python3-flake8-deprecated python3-flake8-docstrings python3-flake8-import-order python3-flake8-quotes curl lsb-release gnupg
+sudo apt install -y can-utils ros-humble-rviz2 curl lsb-release gnupg \
+  ros-humble-ament-uncrustify ros-humble-ament-lint-cmake \
+  ros-humble-ament-xmllint ros-humble-ament-cppcheck
+pip3 install --user "ruff==0.17.6"
 ```
+
+Keep the ruff version equal to `RUFF_VERSION` in `.github/workflows/ci.yaml`: a different version can format or lint differently from CI.
+
+## Linting and formatting
+
+CI (`.github/workflows/ci.yaml`) runs a **Format** and a **Lint** job on every pull request, and the **CI Gate** check fails if either of them fails. To run the same checks locally, from `ros2_ws/src`:
+
+```bash
+source /opt/ros/humble/setup.bash
+
+# Format (fix with: ruff format . && ament_uncrustify --reformat reseq_hardware)
+ruff format --check --diff .
+ament_uncrustify reseq_hardware
+
+# Lint (fix most Python issues with: ruff check --fix .)
+ruff check .
+ament_xmllint reseq_description reseq_hardware reseq_ros2 reseq_arm_mk2 reseq_sim
+ament_lint_cmake reseq_description reseq_hardware reseq_ros2 reseq_arm_mk2 reseq_sim
+ament_cppcheck reseq_hardware
+```
+
+| Language | Tool | Configuration |
+|----------|------|---------------|
+| Python | `ruff format`, `ruff check` (pycodestyle errors, pyflakes, import sorting) | `ruff.toml` |
+| C++ | `ament_uncrustify`, `ament_cppcheck` | ROS 2 code style (`ament_code_style.cfg`) |
+| CMake | `ament_lint_cmake` | ROS 2 defaults |
+| XML | `ament_xmllint` | ROS 2 defaults |
+
+Git submodules (`computer_vision`, `is_slam`, `reseq_interfaces`) are excluded: they are linted in their own repositories.
 
 ## VSCode Development Configuration
 
+The configuration below makes the editor apply the same tools as CI: Python files are formatted and their imports sorted by ruff on save, ruff lint errors are shown inline, and C++ files are formatted with the same uncrustify configuration used by `ament_uncrustify`.
+
 ### 1. Install Recommended Extensions
 
-Install the following extensions:
-
-```
-code --install-extension ms-python.flake8
-code --install-extension ms-python.isort
+```bash
 code --install-extension charliermarsh.ruff
+code --install-extension llvm-vs-code-extensions.vscode-clangd
+code --install-extension zachflower.uncrustify
 ```
+
+The ruff extension replaces the former flake8 and isort extensions: uninstall `ms-python.flake8` and `ms-python.isort` if you have them, or they will report errors that CI does not enforce.
 
 ### 2. Configure Workspace Settings
 
@@ -64,23 +99,28 @@ Add the following to `.vscode/settings.json` in your workspace root (`ros2_ws/`)
 
 ```json
 {
-    "flake8.args": ["--config", "src/reseq_ros2/test/flake8.cfg"],
     "[python]": {
         "editor.defaultFormatter": "charliermarsh.ruff",
         "editor.formatOnSave": true,
         "editor.codeActionsOnSave": {
-            "source.organizeImports": "explicit",
-            "python.sortImports": "explicit"
+            "source.organizeImports.ruff": "explicit"
         }
     },
     "ruff.configuration": "${workspaceFolder}/src/ruff.toml",
-    "ruff.organizeImports": false,
+    "ruff.organizeImports": true,
+    "[cpp]": {
+        "editor.defaultFormatter": "zachflower.uncrustify",
+        "editor.formatOnSave": true
+    },
+    "uncrustify.executablePath.linux": "/usr/bin/uncrustify",
+    "uncrustify.configPath.linux": "/opt/ros/humble/lib/python3.10/site-packages/ament_uncrustify/configuration/ament_code_style.cfg",
     "C_Cpp.intelliSenseEngine": "disabled",
     "clangd.arguments": [
         "--background-index",
         "--clang-tidy",
         "--completion-style=detailed",
-        "--header-insertion=iwyu"
+        "--header-insertion=iwyu",
+        "--compile-commands-dir=${workspaceFolder}/build/reseq_hardware"
     ],
     "files.associations": {
         "*.h": "cpp",
@@ -89,7 +129,13 @@ Add the following to `.vscode/settings.json` in your workspace root (`ros2_ws/`)
 }
 ```
 
-The files should format correctly on save
+clangd needs a compilation database: build the C++ package once with
+
+```bash
+colcon build --packages-select reseq_hardware --cmake-args -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+```
+
+Files are now formatted on save, and the checks of the previous section should pass without changes.
 
 ## Testing
 
