@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LINTED_PACKAGES: reseq_description reseq_hardware reseq_ros2 reseq_arm_mk2 reseq_sim
+  # Keep in sync with the version in README.md (Development dependencies)
+  RUFF_VERSION: 0.17.6
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    container:
+      image: ros:humble-ros-base
+    steps:
+      - name: Install tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git python3-pip ros-humble-ament-uncrustify
+          pip3 install "ruff==${RUFF_VERSION}"
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Python formatting (ruff format)
+        working-directory: src
+        run: ruff format --check --diff .
+      - name: C++ formatting (uncrustify)
+        working-directory: src
+        run: |
+          source /opt/ros/humble/setup.bash
+          ament_uncrustify reseq_hardware
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    container:
+      image: ros:humble-ros-base
+    steps:
+      - name: Install tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git python3-pip python3-yaml \
+            ros-humble-ament-cppcheck ros-humble-ament-lint-cmake ros-humble-ament-xmllint
+          pip3 install "ruff==${RUFF_VERSION}"
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Python static analysis (ruff check)
+        working-directory: src
+        run: ruff check --output-format=github .
+      - name: XML (package.xml, URDF/xacro, behavior trees)
+        working-directory: src
+        run: |
+          source /opt/ros/humble/setup.bash
+          ament_xmllint ${LINTED_PACKAGES}
+      - name: CMake
+        working-directory: src
+        run: |
+          source /opt/ros/humble/setup.bash
+          ament_lint_cmake ${LINTED_PACKAGES}
+      - name: C++ static analysis (cppcheck)
+        working-directory: src
+        env:
+          AMENT_CPPCHECK_ALLOW_SLOW_VERSIONS: '1'
+        run: |
+          source /opt/ros/humble/setup.bash
+          ament_cppcheck reseq_hardware
+      - name: YAML configuration files
+        working-directory: src
+        run: |
+          python3 - <<'EOF'
+          import glob
+          import os
+          import sys
+
+          import yaml
+
+          errors = 0
+          for pkg in os.environ['LINTED_PACKAGES'].split():
+              for path in sorted(glob.glob(f'{pkg}/**/*.y*ml', recursive=True)):
+                  try:
+                      with open(path) as f:
+                          list(yaml.safe_load_all(f))
+                  except yaml.YAMLError as err:
+                      errors += 1
+                      print(f'::error file={path}::{err}')
+          sys.exit(1 if errors else 0)
+          EOF
+
+  ci-gate:
+    name: CI Gate
+    if: always()
+    needs: [format, lint]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          # failure, cancelled and skipped all block the merge
+          echo "$RESULTS" | jq -e 'to_entries | all(.value.result == "success")' > /dev/null
