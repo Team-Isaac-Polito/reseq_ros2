@@ -14,8 +14,8 @@
 #include "hardware_interface/hardware_info.hpp"  // for HardwareInfo, Compon...
 #include "pluginlib/class_list_macros.hpp"       // for PLUGINLIB_EXPORT_CLASS
 #include "reseq_hardware/config_parser.hpp"      // for parse_can_config_file
-namespace rclcpp { class Time; }
-namespace rclcpp_lifecycle { class State; }
+namespace rclcpp {class Time;}
+namespace rclcpp_lifecycle {class State;}
 
 namespace reseq_hardware
 {
@@ -195,7 +195,10 @@ hardware_interface::CallbackReturn ReseqHardware::on_configure(
 
     // Retry handshake up to 3 times per module
     for (int attempt = 1; attempt <= 3; attempt++) {
-      if (canbus_->wait_for_message({can_mod_id, HANDSHAKE_MSG_ID}, std::chrono::milliseconds(1000))) {
+      if (canbus_->wait_for_message(
+          {can_mod_id, HANDSHAKE_MSG_ID},
+          std::chrono::milliseconds(1000)))
+      {
         responded = true;
         break;
       }
@@ -565,16 +568,28 @@ std::vector<hardware_interface::StateInterface> ReseqHardware::export_state_inte
   // Add IMU sensor state interfaces (10 interfaces per sensor)
   for (const auto & [sensor_name, sinfo] : sensor_info_) {
     const size_t idx = sinfo.index;
-    state_ifs.emplace_back(sensor_name, "orientation.x",         &sensor_buffers_.orientation[idx * 4 + 0]);
-    state_ifs.emplace_back(sensor_name, "orientation.y",         &sensor_buffers_.orientation[idx * 4 + 1]);
-    state_ifs.emplace_back(sensor_name, "orientation.z",         &sensor_buffers_.orientation[idx * 4 + 2]);
-    state_ifs.emplace_back(sensor_name, "orientation.w",         &sensor_buffers_.orientation[idx * 4 + 3]);
-    state_ifs.emplace_back(sensor_name, "angular_velocity.x",    &sensor_buffers_.angular_velocity[idx * 3 + 0]);
-    state_ifs.emplace_back(sensor_name, "angular_velocity.y",    &sensor_buffers_.angular_velocity[idx * 3 + 1]);
-    state_ifs.emplace_back(sensor_name, "angular_velocity.z",    &sensor_buffers_.angular_velocity[idx * 3 + 2]);
-    state_ifs.emplace_back(sensor_name, "linear_acceleration.x", &sensor_buffers_.linear_acceleration[idx * 3 + 0]);
-    state_ifs.emplace_back(sensor_name, "linear_acceleration.y", &sensor_buffers_.linear_acceleration[idx * 3 + 1]);
-    state_ifs.emplace_back(sensor_name, "linear_acceleration.z", &sensor_buffers_.linear_acceleration[idx * 3 + 2]);
+    state_ifs.emplace_back(sensor_name, "orientation.x", &sensor_buffers_.orientation[idx * 4 + 0]);
+    state_ifs.emplace_back(sensor_name, "orientation.y", &sensor_buffers_.orientation[idx * 4 + 1]);
+    state_ifs.emplace_back(sensor_name, "orientation.z", &sensor_buffers_.orientation[idx * 4 + 2]);
+    state_ifs.emplace_back(sensor_name, "orientation.w", &sensor_buffers_.orientation[idx * 4 + 3]);
+    state_ifs.emplace_back(
+      sensor_name, "angular_velocity.x",
+      &sensor_buffers_.angular_velocity[idx * 3 + 0]);
+    state_ifs.emplace_back(
+      sensor_name, "angular_velocity.y",
+      &sensor_buffers_.angular_velocity[idx * 3 + 1]);
+    state_ifs.emplace_back(
+      sensor_name, "angular_velocity.z",
+      &sensor_buffers_.angular_velocity[idx * 3 + 2]);
+    state_ifs.emplace_back(
+      sensor_name, "linear_acceleration.x",
+      &sensor_buffers_.linear_acceleration[idx * 3 + 0]);
+    state_ifs.emplace_back(
+      sensor_name, "linear_acceleration.y",
+      &sensor_buffers_.linear_acceleration[idx * 3 + 1]);
+    state_ifs.emplace_back(
+      sensor_name, "linear_acceleration.z",
+      &sensor_buffers_.linear_acceleration[idx * 3 + 2]);
   }
   return state_ifs;
 }

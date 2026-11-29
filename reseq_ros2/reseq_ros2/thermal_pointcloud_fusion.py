@@ -14,7 +14,6 @@ All heavy-lifting (projection, masking, grid accumulation) is vectorised
 with NumPy so performance is acceptable even on embedded Jetson platforms.
 """
 
-import math
 import traceback
 
 import cv2
@@ -66,8 +65,12 @@ class ThermalPointcloudFusion(Node):
         self.grid_h = int(self.get_parameter('grid_height').get_parameter_value().integer_value)
         self.grid_origin_x = self._double_param('grid_origin_x')
         self.grid_origin_y = self._double_param('grid_origin_y')
-        self.use_camera_info = self.get_parameter('use_camera_info').get_parameter_value().bool_value
-        self.publish_heatmap_flag = self.get_parameter('publish_heatmap').get_parameter_value().bool_value
+        self.use_camera_info = (
+            self.get_parameter('use_camera_info').get_parameter_value().bool_value
+        )
+        self.publish_heatmap_flag = (
+            self.get_parameter('publish_heatmap').get_parameter_value().bool_value
+        )
 
         self.fx = self._double_param('intrinsics.fx')
         self.fy = self._double_param('intrinsics.fy')
@@ -249,8 +252,13 @@ class ThermalPointcloudFusion(Node):
     # ── quaternion → 4×4 homogeneous matrix ─────────────────────────
     @staticmethod
     def _quat_to_matrix(
-        qx: float, qy: float, qz: float, qw: float,
-        tx: float, ty: float, tz: float,
+        qx: float,
+        qy: float,
+        qz: float,
+        qw: float,
+        tx: float,
+        ty: float,
+        tz: float,
     ) -> np.ndarray:
         """Convert quaternion + translation to a 4×4 transform matrix."""
         # rotation

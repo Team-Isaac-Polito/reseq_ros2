@@ -110,8 +110,14 @@ def launch_setup(context, *args, **kwargs):
                         executable='static_transform_publisher',
                         name='realsense_depth_optical_transform',
                         arguments=[
-                            '0', '0', '0', '0', '0', '0',
-                            'realsense_link', 'realsense_link_depth_optical_frame',
+                            '0',
+                            '0',
+                            '0',
+                            '0',
+                            '0',
+                            '0',
+                            'realsense_link',
+                            'realsense_link_depth_optical_frame',
                         ],
                     )
                 )
@@ -121,8 +127,14 @@ def launch_setup(context, *args, **kwargs):
                         executable='static_transform_publisher',
                         name='realsense_color_optical_transform',
                         arguments=[
-                            '0', '0', '0', '0', '0', '0',
-                            'realsense_link', 'realsense_link_color_optical_frame',
+                            '0',
+                            '0',
+                            '0',
+                            '0',
+                            '0',
+                            '0',
+                            'realsense_link',
+                            'realsense_link_color_optical_frame',
                         ],
                     )
                 )

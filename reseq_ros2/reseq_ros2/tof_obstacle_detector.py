@@ -43,10 +43,9 @@ import numpy as np
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
-from sensor_msgs.msg import Imu, PointCloud2, LaserScan
+from sensor_msgs.msg import Imu, LaserScan, PointCloud2
 from std_msgs.msg import Float32
 from tf2_ros import Buffer, TransformListener
-
 
 # Fixed mounting angles for the 4 TOF sensors (radians, XY plane, looking from side)
 # Index 0 = up45 (+45°), 1 = front (0°), 2 = down45 (-45°), 3 = down (-90°)
@@ -135,12 +134,13 @@ class TofObstacleDetector(Node):
             f'TofObstacleDetector ready | sensors={self._num_sensors} | '
             f'serial={self._use_serial} | height_threshold={self._height_threshold}m | '
             f'max_climbable={self._max_climbable_height}m | '
-            f'angles={[f"{a*180/math.pi:.0f}°" for a in SENSOR_ANGLES]}'
+            f'angles={[f"{a * 180 / math.pi:.0f}°" for a in SENSOR_ANGLES]}'
         )
 
     def _setup_serial(self):
         try:
             import serial
+
             port = self.get_parameter('serial_port').value
             self._serial = serial.Serial(port, 115200, timeout=0.1)
             self.get_logger().info(f'Serial connected to {port}')
@@ -180,8 +180,11 @@ class TofObstacleDetector(Node):
             self._distances = np.full(self._num_sensors, np.nan)
         try:
             ranges = np.array(msg.ranges)
-            valid = [float(r) for r in ranges
-                     if not math.isnan(r) and self._min_range <= r <= self._max_range]
+            valid = [
+                float(r)
+                for r in ranges
+                if not math.isnan(r) and self._min_range <= r <= self._max_range
+            ]
             if valid:
                 self._distances[sensor_idx] = min(valid)
         except Exception as e:
@@ -263,6 +266,7 @@ def main(args=None):
         pass
     except Exception as e:
         import traceback as tb
+
         print(f'Error in TofObstacleDetector: {e}\n{tb.format_exc()}')
     finally:
         node.destroy_node()

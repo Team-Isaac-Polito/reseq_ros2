@@ -8,7 +8,7 @@ find_package(rclpy REQUIRED)
 foreach(dir config launch meshes urdf viz)
   install(DIRECTORY ${dir}/
     DESTINATION share/${PROJECT_NAME}/${dir})
-endforeach(dir)
+endforeach()
 
 ament_python_install_package(${PROJECT_NAME})
 ament_python_install_package(kdl_parser_py)

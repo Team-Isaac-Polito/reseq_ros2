@@ -18,11 +18,11 @@
 #include "reseq_hardware/canbus.hpp"      // for CanBus, CanID
 #include "reseq_hardware/msg_buffer.hpp"  // for MsgBuffer
 #include "reseq_hardware/payload_codec.hpp"  // for FieldDataType
-namespace hardware_interface { class CommandInterface; }
-namespace hardware_interface { class StateInterface; }
-namespace hardware_interface { struct HardwareInfo; }
-namespace rclcpp { class Time; }
-namespace rclcpp_lifecycle { class State; }
+namespace hardware_interface {class CommandInterface;}
+namespace hardware_interface {class StateInterface;}
+namespace hardware_interface {struct HardwareInfo;}
+namespace rclcpp {class Time;}
+namespace rclcpp_lifecycle {class State;}
 
 namespace reseq_hardware
 {
@@ -32,7 +32,7 @@ const int THROTTLE_WARN = 5000;
 
 /// Format: 6 bytes = 3 × int16_t (little-endian: x, y, z)
 const uint8_t IMU_RAW_ACCEL = 0x92;  ///< Accelerometer: 0.061 mg/LSB at ±2g
-const uint8_t IMU_RAW_GYRO  = 0x93;  ///< Gyroscope: 0.004375 dps/LSB at 125dps
+const uint8_t IMU_RAW_GYRO = 0x93;   ///< Gyroscope: 0.004375 dps/LSB at 125dps
 
 /**
  * @brief Obtains the module ID from the index and robot version.
