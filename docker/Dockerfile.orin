@@ -454,8 +454,7 @@ RUN mkdir -p /ros2_ws
 WORKDIR /ros2_ws
 
 RUN apt-get update && \
-    git clone --recursive https://github.com/Team-Isaac-Polito/reseq_ros2.git src && cd src && \
-    git submodule update --recursive --remote && cd .. && \
+    git clone --recursive https://github.com/Team-Isaac-Polito/reseq_ros2.git src && \
     source /ros_entrypoint.sh && \
     rosdep install -i --from-path src --rosdistro $ROS_DISTRO \
       --skip-keys="librealsense2 realsense2_camera gz_ros2_control ros_gz" \
@@ -464,3 +463,11 @@ RUN apt-get update && \
     sed -i "\$i ros_source_env /ros2_ws/install/setup.bash \n" /ros_entrypoint.sh && \
     sed -i "\$i source /ros_entrypoint.sh \n" /root/.bashrc && \
     rm -rf /var/lib/apt/lists/*
+
+COPY docker/utils/deployment/changed_packages.py /usr/local/bin/changed_packages.py
+COPY docker/utils/deployment/reseq_entrypoint.sh /reseq_entrypoint.sh
+COPY docker/utils/deployment/prod_update.sh /prod_update.sh
+RUN chmod +x /usr/local/bin/changed_packages.py /reseq_entrypoint.sh /prod_update.sh
+
+ENTRYPOINT ["/reseq_entrypoint.sh"]
+CMD []
