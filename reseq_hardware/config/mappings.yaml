@@ -4,6 +4,7 @@
 # modules: "skip_first" → modules 2..num_modules (skips module 1)
 # modules: "only_first" → module 1 only
 
+# STM32 traction payload order: right RPM (offset 0), left RPM (offset 4).
 # ── Traction (0x2X) ──────────────────────────────────────────────────────────
 
 - {
@@ -12,18 +13,18 @@
   length: 8,
   is_command: true,
   fields: [  # scale = 2π/60 = 0.104719 rad/s per RPM
-    { name: "left_back_wheel",  type: "command", mode: "velocity", data_type: "float32", offset: 0, scale: 0.104719, bias: 0.0 },
-    { name: "right_back_wheel", type: "command", mode: "velocity", offset: 4, scale: 0.104719 }
+    { name: "right_back_wheel",  type: "command", mode: "velocity", data_type: "float32", offset: 0, scale: 0.104719, bias: 0.0 },
+    { name: "left_back_wheel", type: "command", mode: "velocity", offset: 4, scale: 0.104719 }
   ]
 }
 - {
   msg_id: 0x22, # Motor feedback — 2×Float, RPM
   length: 8,
   fields: [
-    { name: "left_front_wheel",  mode: "velocity", type: "state", scale: 0.104719 },
-    { name: "right_front_wheel", mode: "velocity", offset: 4, scale: 0.104719 },
-    { name: "left_back_wheel",   mode: "velocity", scale: 0.104719 },
-    { name: "right_back_wheel",  mode: "velocity", offset: 4, scale: 0.104719 },
+    { name: "right_front_wheel",  mode: "velocity", type: "state", scale: 0.104719 },
+    { name: "left_front_wheel", mode: "velocity", offset: 4, scale: 0.104719 },
+    { name: "right_back_wheel",   mode: "velocity", scale: 0.104719 },
+    { name: "left_back_wheel",  mode: "velocity", offset: 4, scale: 0.104719 },
   ]
 }
 # ── Inter-module sensors (0x3X) ──────────────────────────────────────────────
