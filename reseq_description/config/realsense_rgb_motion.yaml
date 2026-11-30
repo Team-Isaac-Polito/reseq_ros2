@@ -8,9 +8,12 @@ realsense:
       enable_gyro: false
       enable_accel: false
 
+      # D435i USB 3 profiles; NVIDIA realsense-ros 4.51.1-isaac uses
+      # <sensor>.profile (width x height x fps), not the newer stream-specific keys.
       rgb_camera:
-        color_format: RGB8
-        color_profile: 640X480X30
+        profile: "1920x1080x30"
+      depth_module:
+        profile: "1280x720x30"
       align_depth:
         enable: true
       pointcloud:
