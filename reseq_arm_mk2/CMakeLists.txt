@@ -20,4 +20,14 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
 )
 
+if(BUILD_TESTING)
+  find_package(ament_cmake_pytest REQUIRED)
+  # Unit tests of the Cartesian controller math (IK, Jacobian, limits, modes)
+  ament_add_pytest_test(test_cartesian_arm_controller_modes
+    test/test_cartesian_arm_controller_modes.py
+    TIMEOUT 120
+  )
+  set_tests_properties(test_cartesian_arm_controller_modes PROPERTIES LABELS "unit")
+endif()
+
 ament_package()
