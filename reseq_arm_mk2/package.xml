@@ -22,6 +22,10 @@ for the RESE.Q MK2 Manipulator</p>
   <exec_depend>moveit_kinematics</exec_depend>
   <exec_depend>pick_ik</exec_depend>
   <exec_depend>python_orocos_kdl_vendor</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>python3-pytest</test_depend>
   <export>
     <build_type>ament_cmake</build_type>
   </export>

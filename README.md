@@ -139,11 +139,38 @@ Files are now formatted on save, and the checks of the previous section should p
 
 ## Testing
 
-To execute ROS2 tests, run the following command which generates a more detailed output:
+| Package | Tests | Framework |
+|---------|-------|-----------|
+| `reseq_ros2` | Unit, integration and launch tests of the nodes, see [`reseq_ros2/test/README.md`](reseq_ros2/test/README.md) | pytest, `launch_testing` |
+| `reseq_hardware` | CAN payload encoding and hardware interface | gtest |
+| `reseq_arm_mk2` | Cartesian controller math (IK, Jacobian, limits, modes) | pytest |
+
+Tests are tagged by category: pytest markers in `reseq_ros2`, ctest labels in the CMake packages. CI runs each category in its own job:
+
+| Category | Selected with | CI job |
+|----------|---------------|--------|
+| unit | `-m unit` / every ctest test except the linters | Build & Unit Tests |
+| integration, launch | `-m "integration or launch"` | ROS Integration |
+| simulation | `-m simulation` / `-L simulation` (Jazzy + Gazebo) | Gazebo Simulation |
+
+To run them locally, from `ros2_ws`:
 
 ```bash
-colcon test --event-handlers=console_direct+
+colcon build --packages-select reseq_interfaces reseq_description reseq_hardware reseq_ros2 reseq_arm_mk2
+source install/setup.bash
+
+# Unit tests of every package (C++ gtests and arm tests included, linters excluded)
+colcon test --packages-select reseq_ros2 reseq_hardware reseq_arm_mk2 \
+  --pytest-args -m unit --ctest-args -LE linter
+
+# Integration and launch tests (start real nodes, run them one package at a time)
+ROS_LOCALHOST_ONLY=1 colcon test --packages-select reseq_ros2 --executor sequential \
+  --pytest-args -m "integration or launch"
+
+colcon test-result --verbose
 ```
+
+`colcon test-result --verbose` lists each failing case with its assertion message. The full output of a package's tests is in `log/latest_test/<package>/stdout_stderr.log`.
 
 ---
 
