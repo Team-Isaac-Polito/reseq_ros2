@@ -450,12 +450,11 @@ RUN pip install --no-cache-dir \
 # Final stage: build reseq_ros2
 FROM reseq-base AS reseq
 
-RUN mkdir -p /ros2_ws
 WORKDIR /ros2_ws
 
+COPY . /ros2_ws/src/
+
 RUN apt-get update && \
-    git clone --recursive https://github.com/Team-Isaac-Polito/reseq_ros2.git src && cd src && \
-    git submodule update --recursive --remote && cd .. && \
     source /ros_entrypoint.sh && \
     rosdep install -i --from-path src --rosdistro $ROS_DISTRO \
       --skip-keys="librealsense2 realsense2_camera gz_ros2_control ros_gz" \
