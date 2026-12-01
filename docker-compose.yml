@@ -1,22 +1,76 @@
+x-reseq-common: &reseq-common
+  build:
+    context: .
+    dockerfile: docker/Dockerfile.orin
+  image: reseq:orin
+  container_name: reseq
+  privileged: true
+  network_mode: host
+  init: true
+  stop_grace_period: 30s
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - capabilities: [gpu]
+  runtime: nvidia
+  stdin_open: true
+  tty: true
+  restart: "${RESEQ_RESTART_POLICY:-on-failure}"
+  entrypoint: /reseq_entrypoint.sh
+
 services:
-  reseq:
-    build:
-      dockerfile: docker/Dockerfile.orin
-    image: reseq:orin
-    privileged: true
-    network_mode: host
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - capabilities: [gpu]
-    runtime: nvidia
-    stdin_open: true
-    tty: true
-    restart: "no"
+  reseq-dev:
+    <<: *reseq-common
+    profiles: ["dev"]
+    environment:
+      - RESEQ_ENV=dev
+      - RESEQ_MODE=${RESEQ_MODE:-core}
     volumes:
+      - .:/ros2_ws/src
+      - reseq_dev_build:/ros2_ws/build
+      - reseq_dev_install:/ros2_ws/install
+      - reseq_dev_log:/ros2_ws/log
       - ../output:/output
       - /home/isaac/maps:/ros2_ws/maps
       - /lib/modules:/lib/modules:ro
       - /usr/src:/usr/src:ro
-    entrypoint: /bin/bash
+
+  reseq-prod:
+    <<: *reseq-common
+    profiles: ["prod"]
+    environment:
+      - RESEQ_ENV=prod
+      - RESEQ_MODE=${RESEQ_MODE:-core}
+    volumes:
+      - reseq_prod_src:/ros2_ws/src
+      - reseq_prod_build:/ros2_ws/build
+      - reseq_prod_install:/ros2_ws/install
+      - reseq_prod_log:/ros2_ws/log
+      - ../output:/output
+      - /home/isaac/maps:/ros2_ws/maps
+      - /lib/modules:/lib/modules:ro
+      - /usr/src:/usr/src:ro
+
+  reseq-prod-update:
+    image: reseq:orin
+    profiles: ["prod-update"]
+    network_mode: host
+    restart: "no"
+    environment:
+      - FORCE_REBUILD=${FORCE_REBUILD:-false}
+    entrypoint: /prod_update.sh
+    volumes:
+      - reseq_prod_src:/ros2_ws/src
+      - reseq_prod_build:/ros2_ws/build
+      - reseq_prod_install:/ros2_ws/install
+      - reseq_prod_log:/ros2_ws/log
+
+volumes:
+  reseq_dev_build:
+  reseq_dev_install:
+  reseq_dev_log:
+  reseq_prod_src:
+  reseq_prod_build:
+  reseq_prod_install:
+  reseq_prod_log:

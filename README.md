@@ -101,6 +101,49 @@ colcon test --event-handlers=console_direct+
 
 ---
 
+## Jetson Orin Docker Workflow
+
+The robot runtime on Jetson Orin Nano is managed via [reseq.sh](reseq.sh) and [docker-compose.yml](docker-compose.yml) using the `reseq:orin` image ([docker/Dockerfile.orin](docker/Dockerfile.orin)).
+
+### Quick Start
+
+```bash
+./reseq.sh dev core    # Local workspace bind mount + incremental build, movement only
+./reseq.sh dev full    # Local workspace bind mount + incremental build, core + sensors + CV + SLAM
+./reseq.sh prod core   # Isolated production workspace (no fetch/build on start), movement only
+./reseq.sh prod full   # Isolated production workspace (no fetch/build on start), core + sensors + CV + SLAM
+```
+
+All four commands persist the selected mode in `.env` and start the container in detached mode (`docker compose up -d`). Only one `reseq` container can run at a time, preventing concurrent access to CAN/RealSense/LIDAR hardware.
+
+### Environments & Launch Configurations
+
+- **`dev` (Development)**: Bind-mounts the local repository into `/ros2_ws/src` with persistent `reseq_dev_build`, `reseq_dev_install`, and `reseq_dev_log` volumes. On startup, [docker/utils/deployment/reseq_entrypoint.sh](docker/utils/deployment/reseq_entrypoint.sh) detects modified, added, deleted, or renamed source files and package/dependency changes, and incrementally rebuilds affected packages and their dependents (`colcon build --packages-above ...`) without rebuilding the Docker image.
+- **`prod` (Production)**: Uses an isolated workspace in persistent Docker volumes (`reseq_prod_src`, `reseq_prod_build`, `reseq_prod_install`, `reseq_prod_log`). Startup never fetches from Git or runs `colcon build`, so the validated deployment can start without internet access.
+- **`core`**: Launches `ros2 launch reseq_ros2 reseq_launch.py config_file:=reseq_mk2_can.yaml sensors:=false cv:=false`.
+- **`full`**: Launches `ros2 launch reseq_ros2 reseq_launch.py config_file:=reseq_mk2_can.yaml slam:=true cv_mode:=3`.
+
+### Management & Production Updates
+
+```bash
+./reseq.sh prod update   # Fetch origin/main + pinned submodules and incrementally build prod (rolls back on failure)
+./reseq.sh build         # Rebuild the reseq:orin Docker image
+./reseq.sh start         # Start the mode persisted in .env
+./reseq.sh stop          # Gracefully stop the container (SIGTERM -> ROS 2 shutdown)
+./reseq.sh restart       # Restart the container
+./reseq.sh status        # Show persisted configuration and container status
+./reseq.sh logs          # Follow container logs
+./reseq.sh shell         # Open an interactive bash shell inside the running container
+```
+
+You can also run `docker compose up -d` directly once `.env` is configured (see [.env.example](.env.example)), or override via environment variables:
+
+```bash
+COMPOSE_PROFILES=prod RESEQ_MODE=full docker compose up -d
+```
+
+---
+
 ## Gazebo Simulation
 
 We use **Gazebo Harmonic (gz-sim)** with **ROS 2 Jazzy** via `ros_gz_sim`. The simulation runs in a separate Docker container so it doesn't conflict with the Humble robot workspace.
