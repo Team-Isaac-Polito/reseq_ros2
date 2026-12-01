@@ -6,10 +6,21 @@
         <xacro:if value="${module &lt;= n_modules}">
 
             <!-- Wheels -->
-            <!-- Note: The real robot is rear-wheel drive,
-            so we only expose control interfaces for the rear (back) wheels. -->
+            <!-- Only rear wheels are driven. Gazebo also reports the passive
+                 front wheel positions for robot_state_publisher. On hardware,
+                 front wheel transforms follow the rear wheels via URDF mimic. -->
             <xacro:control_wheel_factory id="${module}" pos="back" side="left" />
             <xacro:control_wheel_factory id="${module}" pos="back" side="right" />
+            <xacro:if value="$(arg sim_mode)">
+                <joint name="mod${module}__left_front_wheel">
+                    <state_interface name="position" />
+                    <state_interface name="velocity" />
+                </joint>
+                <joint name="mod${module}__right_front_wheel">
+                    <state_interface name="position" />
+                    <state_interface name="velocity" />
+                </joint>
+            </xacro:if>
 
             <!-- 3DOF Joint -->
             <xacro:if value="${module != 1}">

@@ -21,10 +21,8 @@
   msg_id: 0x22, # Motor feedback — 2×Float, RPM
   length: 8,
   fields: [
-    { name: "right_front_wheel",  mode: "velocity", type: "state", scale: 0.104719 },
-    { name: "left_front_wheel", mode: "velocity", offset: 4, scale: 0.104719 },
-    { name: "right_back_wheel",   mode: "velocity", scale: 0.104719 },
-    { name: "left_back_wheel",  mode: "velocity", offset: 4, scale: 0.104719 },
+    { name: "right_back_wheel", type: "state", mode: "velocity", offset: 0, scale: 0.104719 },
+    { name: "left_back_wheel", mode: "velocity", offset: 4, scale: 0.104719 },
   ]
 }
 # ── Inter-module sensors (0x3X) ──────────────────────────────────────────────
