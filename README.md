@@ -142,16 +142,17 @@ Files are now formatted on save, and the checks of the previous section should p
 | Package | Tests | Framework |
 |---------|-------|-----------|
 | `reseq_ros2` | Unit, integration and launch tests of the nodes, see [`reseq_ros2/test/README.md`](reseq_ros2/test/README.md) | pytest, `launch_testing` |
-| `reseq_hardware` | CAN payload encoding and hardware interface | gtest |
+| `reseq_hardware` | CAN payload encoding, and the hardware interface against a fake module firmware on `vcan0` | gtest |
 | `reseq_arm_mk2` | Cartesian controller math (IK, Jacobian, limits, modes) | pytest |
 
 Tests are tagged by category: pytest markers in `reseq_ros2`, ctest labels in the CMake packages. CI runs each category in its own job:
 
 | Category | Selected with | CI job |
 |----------|---------------|--------|
-| unit | `-m unit` / every ctest test except the linters | Build & Unit Tests |
+| unit | `-m unit` / every ctest test except the `linter` and `vcan` labels | Build & Unit Tests |
 | integration, launch | `-m "integration or launch"` | ROS Integration |
 | simulation | `-m simulation` / `-L simulation` (Jazzy + Gazebo) | Gazebo Simulation |
+| vcan | `-L vcan` (needs a `vcan0` interface) | CAN Bus (vcan) |
 
 To run them locally, from `ros2_ws`:
 
@@ -161,7 +162,7 @@ source install/setup.bash
 
 # Unit tests of every package (C++ gtests and arm tests included, linters excluded)
 colcon test --packages-select reseq_ros2 reseq_hardware reseq_arm_mk2 \
-  --pytest-args -m unit --ctest-args -LE linter
+  --pytest-args -m unit --ctest-args -LE "linter|vcan"
 
 # Integration and launch tests (start real nodes, run them one package at a time)
 ROS_LOCALHOST_ONLY=1 colcon test --packages-select reseq_ros2 --executor sequential \
@@ -169,6 +170,25 @@ ROS_LOCALHOST_ONLY=1 colcon test --packages-select reseq_ros2 --executor sequent
 
 colcon test-result --verbose
 ```
+
+The `vcan` tests drive the hardware interface over a virtual CAN FD bus, with the test playing the module firmware. They need a `vcan0` interface with a CAN FD MTU, and are skipped without it:
+
+```bash
+sudo modprobe vcan
+sudo ip link add dev vcan0 type vcan
+sudo ip link set vcan0 mtu 72
+sudo ip link set up vcan0
+colcon test --packages-select reseq_hardware --ctest-args -L vcan
+```
+
+Without `sudo`, you can run them in a private network namespace instead, where the interface exists only for that command (needs the `vcan` module and unprivileged user namespaces, e.g. WSL2):
+
+```bash
+unshare -rn bash -c 'ip link add dev vcan0 type vcan && ip link set vcan0 mtu 72 && ip link set up vcan0 &&
+  colcon test --packages-select reseq_hardware --ctest-args -L vcan'
+```
+
+Set `RESEQ_REQUIRE_VCAN=1` to make them fail instead of skipping when `vcan0` is missing, as CI does.
 
 `colcon test-result --verbose` lists each failing case with its assertion message. The full output of a package's tests is in `log/latest_test/<package>/stdout_stderr.log`.
 
