@@ -120,19 +120,17 @@ def test_gate_opens_only_with_goal_fresh_prediction_and_fresh_command():
     assert Manager._gate(node)[1] == 'nav_command_expired'
 
 
-def test_gate_flips_nav2_turns_into_the_traction_convention_and_clamps():
-    node = SimpleNamespace(
-        cfg={'max_linear_speed': 0.19, 'max_angular_speed': 1.0, 'traction_turn_sign': -1.0}
-    )
+def test_gate_keeps_nav2_turn_sign_and_clamps():
+    node = SimpleNamespace(cfg={'max_linear_speed': 0.19, 'max_angular_speed': 1.0})
     message = Twist()
     message.linear.x = 0.5
     message.angular.z = 0.4
     Navigation._candidate_cb(node, message)
     assert node.last_candidate.linear.x == pytest.approx(0.19)
-    assert node.last_candidate.angular.z == pytest.approx(-0.4)
+    assert node.last_candidate.angular.z == pytest.approx(0.4)
     message.angular.z = -3.0
     Navigation._candidate_cb(node, message)
-    assert node.last_candidate.angular.z == pytest.approx(1.0)
+    assert node.last_candidate.angular.z == pytest.approx(-1.0)
 
 
 def test_every_relative_waypoint_is_anchored_at_the_observation_pose():
@@ -250,7 +248,6 @@ def reversing_node(tail_pose):
             'reverse_lookahead_m': 0.6,
             'max_linear_speed': 0.19,
             'max_angular_speed': 1.0,
-            'traction_turn_sign': -1.0,
         },
         _pose=lambda frame, source: tail_pose,
     )
@@ -387,14 +384,14 @@ def test_reverse_steering_is_left_to_nav2_when_it_does_not_apply():
     assert node._reverse_turn_rate(-0.19, 0.3) == 0.3
 
 
-def test_reverse_command_is_steered_for_the_tail_and_sign_flipped():
+def test_reverse_command_is_steered_for_the_tail():
     node = reversing_node((1.0, 0.2, 0.0))
     message = Twist()
     message.linear.x = -0.19
     message.angular.z = 0.0
     Navigation._candidate_cb(node, message)
     assert node.last_candidate.linear.x == pytest.approx(-0.19)
-    assert node.last_candidate.angular.z < 0
+    assert node.last_candidate.angular.z > 0
 
 
 def footprint_node(head_only, reversing):

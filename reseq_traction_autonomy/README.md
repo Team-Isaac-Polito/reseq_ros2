@@ -167,7 +167,7 @@ Model pages: [LightNav-0](https://huggingface.co/LightOriginsHQ/LightNav-0), [Fo
 
 - One task runs at a time. Starting a second one fails until the first ends.
 - Nav2's output goes to `/traction/nav2/candidate`. The gate forwards it to `/cmd_vel_nav` only while the task has an accepted Nav2 goal, a recent Nav2 command and, for visual tasks, a recent model answer.
-- The traction stack turns right for positive `angular.z`, while Nav2 uses the ROS convention (positive turns left). The gate flips the sign (`traction_turn_sign`). Joystick driving does not pass through the gate.
+- Nav2 and the traction stack both use the ROS turn sign (positive `angular.z` turns left), so the gate only limits Nav2's command. Joystick driving does not pass through the gate.
 - The manager publishes the robot outline to both Nav2 costmaps. Rese.Q follows the leader: the rear modules drive along the head's path. A rigid outline of the whole bent body made every turn into a doorway look like a collision, so driving forward Nav2 gets only the head module, and goals are checked with the head only. Reversing, Nav2 gets the hull of all three modules, built from the chassis transforms. `footprint_head_only: false` uses the whole body everywhere. The head outline extends 0.25 m ahead of the front module (`camera_standoff_m`) so walls stay beyond the arm camera's near clip.
 - `cloud_decimator` keeps every 8th pixel of the depth cloud. At full size most clouds were lost in transport and the collision monitor kept stopping the robot.
 - `config/nav2_overrides.yaml` holds this package's Nav2 changes on top of the shared `nav2_params.yaml`.

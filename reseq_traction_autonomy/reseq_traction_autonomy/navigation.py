@@ -42,7 +42,7 @@ class Navigation(RosInterface):
     # ---- Nav2's velocity command ----
 
     def _candidate_cb(self, message):
-        """Nav2's command. Limit it and convert it to the traction stack's turn sign."""
+        """Nav2's command, limited. Nav2 and the traction stack both use the ROS turn sign."""
         linear = message.linear.x
         angular = message.angular.z
         if not math.isfinite(linear) or not math.isfinite(angular):
@@ -51,10 +51,9 @@ class Navigation(RosInterface):
             return
         if linear < 0:
             angular = self._reverse_turn_rate(linear, angular)
-        turn = self.cfg['traction_turn_sign'] * angular
         output = Twist()
         output.linear.x = clamp(linear, self.cfg['max_linear_speed'])
-        output.angular.z = clamp(turn, self.cfg['max_angular_speed'])
+        output.angular.z = clamp(angular, self.cfg['max_angular_speed'])
         self.last_candidate = output
         self.candidate_time = time.monotonic()
 

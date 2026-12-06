@@ -89,9 +89,6 @@ DEFAULTS = {
     # Speed limits of the command gate
     'max_linear_speed': 0.19,
     'max_angular_speed': 2.4912,
-    # Nav2 uses ROS (+angular.z turns left). The traction stack turns right
-    # for +angular.z, on the robot and in Gazebo, so the gate flips the sign.
-    'traction_turn_sign': -1.0,
 
     # Reversing, the tail aims at the goal line this far ahead of itself.
     'reverse_lookahead_m': 0.6,
