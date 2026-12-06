@@ -2,7 +2,7 @@ import time as walltime
 import traceback
 from bisect import bisect_left
 from collections import deque
-from math import atan2, cos, pi, sin
+from math import atan2, cos, isfinite, pi, sin
 
 import rclpy
 from geometry_msgs.msg import Twist, TwistStamped, Vector3
@@ -53,9 +53,12 @@ class FtlController(Node):
         self.n_mod = len(self.modules)
         self.n_joints = self.n_mod - 1
         self.module_spacing = self.a + self.b
+        self.passive_yaw = self.declare_parameter('passive_yaw', False).value
 
-        # Actual yaw angles from joint_states (for monitoring)
+        # Module 1 has no incoming yaw joint; module N's yaw is index N-1.
         self.yaw_angles = [0.0] * self.n_mod
+        self.yaw_feedback_at = [None] * self.n_mod
+        self.last_feedback_warning = 0.0
 
         # Follow-the-leader path tracking
         # Head heading tracked via dead-reckoning from cmd_vel
@@ -79,9 +82,8 @@ class FtlController(Node):
 
         # Commanded yaw angles per joint (stores URDF joint angles)
         self.yaw_commands = [0.0] * self.n_joints
+        self.yaw_targets = [0.0] * self.n_joints
         self.joint_vel_limit = self.declare_parameter('joint_vel_limit', 3.14).get_parameter_value().double_value
-
-        # Smoothness: per-joint blend between FTL angle and previous joint's command.
         self.smoothness = self.declare_parameter('smoothness', 0.6).get_parameter_value().double_value
 
         # Track previous sign to detect direction changes and flush the path buffer
@@ -95,7 +97,6 @@ class FtlController(Node):
         # subscribe to remote (parsed by teleop_twist_joy)
         self.create_subscription(Twist, '/cmd_vel', self.remote_callback, 10)
 
-        self.latest_feedback = None
         self.create_subscription(JointState, '/joint_states', self.joint_state_callback, 1)
 
         self.controller_pubs = []
@@ -223,6 +224,22 @@ class FtlController(Node):
             self.get_logger().debug('FTL controller node is disabled, ignoring command')
             return
 
+        if self.passive_yaw:
+            now = walltime.monotonic()
+            if any(
+                stamp is None or now - stamp > 0.5
+                for stamp in self.yaw_feedback_at[1:]
+            ):
+                # Never propagate with assumed joint angles on a passive robot.
+                for pub in self.controller_pubs:
+                    pub.publish(TwistStamped())
+                if now - self.last_feedback_warning > 2.0:
+                    self.get_logger().warning(
+                        'Passive yaw feedback missing or stale; stopping traction'
+                    )
+                    self.last_feedback_warning = now
+                return
+
         # extract information from ROS Twist message
         linear_vel = msg.linear.x
         angular_vel = msg.angular.z
@@ -235,7 +252,7 @@ class FtlController(Node):
                 last_lag_dist = self.head_distance - self.n_joints * self.module_spacing
                 self._bwd_head_theta = self._interp_heading(last_lag_dist)
 
-                # Reconstruct the backward buffer from the current joint commands
+                # Reconstruct the backward buffer from the current joint angles
                 self._bwd_distance = 0.0
                 self._bwd_dist.clear()
                 self._bwd_heading.clear()
@@ -244,7 +261,7 @@ class FtlController(Node):
                 for j in range(self.n_joints + 1):
                     entries_bwd.append((-j * self.module_spacing, cumulative_bwd))
                     if j < self.n_joints:
-                        cumulative_bwd += self.yaw_commands[self.n_joints - 1 - j]
+                        cumulative_bwd += self._joint_yaw(self.n_joints - 1 - j)
 
                 # Append in ascending distance order
                 for d, h in reversed(entries_bwd):
@@ -259,7 +276,7 @@ class FtlController(Node):
                         first_lag_dist, self._bwd_dist, self._bwd_heading
                     )
 
-                # Reconstruct the forward path buffer from the current joint commands.
+                # Reconstruct the forward path buffer from the current joint angles.
                 self._dist.clear()
                 self._heading.clear()
                 entries = []
@@ -267,19 +284,19 @@ class FtlController(Node):
                 for j in range(self.n_joints + 1):
                     entries.append((self.head_distance - j * self.module_spacing, cumulative_h))
                     if j < self.n_joints:
-                        cumulative_h += self.yaw_commands[j]
+                        cumulative_h -= self._joint_yaw(j)
 
                 # Append in ascending distance order
                 for d, h in reversed(entries):
                     self._dist.append(d)
                     self._heading.append(h)
+            # Keep target filtering continuous across a direction change.
+            self.yaw_targets = self.yaw_commands.copy()
             self._prev_sign = sign
 
         dt = self._compute_dt()
         if dt <= 0:
             return
-
-        self.update_yaw_angles()
 
         abs_v = abs(linear_vel)
         abs_w = abs(angular_vel)
@@ -323,10 +340,12 @@ class FtlController(Node):
                     self._bwd_dist.popleft()
                     self._bwd_heading.popleft()
 
-            # Compute joint angles: FTL with per-joint cascade blending.
+            # Compute the spatial FTL angles first. Smoothing must operate on
+            # this snapshot, not on actuator commands.
+            ftl_angles = []
             for j in range(self.n_joints):
                 # Compute FTL angle from path buffer
-                if is_moving:
+                if is_moving or is_rotating:
                     if sign == 1:
                         # Forward: followers lag behind (lower accumulated distance).
                         front_dist = self.head_distance - j * self.module_spacing
@@ -344,43 +363,52 @@ class FtlController(Node):
                             rear_dist, self._bwd_dist, self._bwd_heading
                         )
                     ftl_angle = atan2(sin(rear_heading - front_heading), cos(rear_heading - front_heading))
-                    if sign == 1:
+                    if sign == -1:
                         ftl_angle = -ftl_angle
                     ftl_angle = max(-YAW_LIMIT, min(YAW_LIMIT, ftl_angle))
-                else:
-                    ftl_angle = (1.0 if angular_vel > 0 else -1.0) * YAW_LIMIT
 
-                # In backward mode, joint j from the last module's perspective maps to
-                # physical joint in the yaw_commands array.
+                ftl_angles.append(ftl_angle)
+
+            # Apply a one-joint spatial preview to the FTL snapshot.
+            for j, ftl_angle in enumerate(ftl_angles):
                 cmd_idx = j if sign == 1 else (self.n_joints - 1 - j)
-
-                # Per-joint blend: front joint = pure FTL, rear joints blend with previous
-                if j == 0:
+                if j == 0 or not is_moving:
                     target = ftl_angle
                 else:
-                    # blend_ratio increases with joint index
-                    if self.n_joints > 1:
-                        blend_ratio = self.smoothness * j / (self.n_joints - 1)
+                    blend_ratio = self.smoothness
+                    if abs(ftl_angle) < 1e-6:
+                        target = 0.0
                     else:
-                        blend_ratio = 0.0
-                    # Previous joint's command (already rate-limited)
-                    if sign == 1:
-                        prev_cmd = self.yaw_commands[cmd_idx - 1]
-                    else:
-                        prev_cmd = self.yaw_commands[cmd_idx + 1]
-                    target = (1.0 - blend_ratio) * ftl_angle + blend_ratio * prev_cmd
+                        previous_ftl_angle = ftl_angles[j - 1]
+                        target = (
+                            (1.0 - blend_ratio) * ftl_angle
+                            + blend_ratio * previous_ftl_angle
+                        )
 
                 target = max(-YAW_LIMIT, min(YAW_LIMIT, target))
 
+                # Limit target motion by distance travelled.
+                if self.module_spacing > 0.0:
+                    path_step = abs_v * dt
+                    if not is_moving and is_rotating:
+                        path_step = abs_w * self.module_spacing * 2.0 * dt
+                    target_alpha = min(1.0, path_step / self.module_spacing)
+                else:
+                    target_alpha = 1.0
+                self.yaw_targets[cmd_idx] += target_alpha * (
+                    target - self.yaw_targets[cmd_idx]
+                )
+
                 # Rate-limit the command change to match physical joint velocity.
                 max_delta = self.joint_vel_limit * dt
-                delta = target - self.yaw_commands[cmd_idx]
+                delta = self.yaw_targets[cmd_idx] - self.yaw_commands[cmd_idx]
                 delta = max(-max_delta, min(max_delta, delta))
                 self.yaw_commands[cmd_idx] += delta
 
-                yaw_msg = Float64MultiArray()
-                yaw_msg.data = [self.yaw_commands[cmd_idx]]
-                self.yaw_pubs[cmd_idx].publish(yaw_msg)
+                if not self.passive_yaw:
+                    yaw_msg = Float64MultiArray()
+                    yaw_msg.data = [self.yaw_commands[cmd_idx]]
+                    self.yaw_pubs[cmd_idx].publish(yaw_msg)
 
         # Keep pitch command publishing available during drive updates too.
         self._publish_pitch_commands()
@@ -408,14 +436,14 @@ class FtlController(Node):
                     joint_idx = mod_id - 1
 
                 if 0 <= joint_idx < self.n_joints:
-                    # Kinematic model uses heading change (positive = left turn)
-                    # yaw_commands stores URDF angle (negative = left turn)
-                    yaw_angle = -sign * self.yaw_commands[joint_idx]
+                    # URDF yaw = rear module heading relative to front module,
+                    # regardless of the direction of travel.
+                    joint_yaw = self._joint_yaw(joint_idx)
                 else:
-                    yaw_angle = 0.0
+                    joint_yaw = 0.0
 
                 linear_vel, angular_vel = self.kinematic(
-                    linear_vel, angular_vel, yaw_angle, reverse=reverse
+                    linear_vel, angular_vel, joint_yaw, reverse=reverse
                 )
 
                 self.get_logger().debug(f'Output lin:{linear_vel}, ang:{angular_vel}, sign:{sign}')
@@ -457,39 +485,50 @@ class FtlController(Node):
         h1 = heading_buf[idx]
         return h0 + t * (h1 - h0)
 
-    def kinematic(self, linear_vel, angular_vel, yaw_angle, reverse=False):
-        """Compute the next module velocity in the selected traversal direction."""
-        if reverse:
-            return (
-                linear_vel * cos(yaw_angle)
-                + self.b * angular_vel * sin(yaw_angle),
-                (
-                    linear_vel * sin(yaw_angle)
-                    - self.b * angular_vel * cos(yaw_angle)
-                )
-                / self.a,
-            )
+    def kinematic(self, linear_vel, angular_vel, joint_yaw, reverse=False):
+        """Propagate a module's twist through the shared yaw hinge.
 
-        linear_out = linear_vel * cos(yaw_angle) + self.a * angular_vel * sin(yaw_angle)
+        The URDF yaw is the rear module's orientation relative to the front.
+        For forward motion the source uses its rear hinge (b) and the follower
+        its front hinge (a); for reverse motion these distances swap roles.
+        The hinge-point velocity must agree in both module frames.
+        """
+        source_arm = self.a if reverse else self.b
+        follower_arm = self.b if reverse else self.a
+        yaw_angle = -joint_yaw  # Transform from source to follower frame.
+
+        linear_out = (
+            linear_vel * cos(yaw_angle)
+            + source_arm * angular_vel * sin(yaw_angle)
+        )
         angular_out = (
-            linear_vel * sin(yaw_angle) - self.a * angular_vel * cos(yaw_angle)
-        ) / self.b
-
+            linear_vel * sin(yaw_angle)
+            - source_arm * angular_vel * cos(yaw_angle)
+        ) / follower_arm
         return linear_out, angular_out
 
-    # update the latest joint states
-    def joint_state_callback(self, msg):
-        self.latest_feedback = msg
+    def _joint_yaw(self, joint_idx):
+        """Use measured yaw for passive joints; preserve active-yaw behavior."""
+        if self.passive_yaw:
+            return self.yaw_angles[joint_idx + 1]
+        return self.yaw_commands[joint_idx]
 
-    # update yaw angles from the latest joint states
-    def update_yaw_angles(self):
-        if self.latest_feedback is None:
-            return
-        for i in range(self.n_mod):
+    def joint_state_callback(self, msg):
+        now = walltime.monotonic()
+        for i in range(1, self.n_mod):
             joint_name = f'mod{i + 1}__yaw_joint'
-            if joint_name in self.latest_feedback.name:
-                idx = self.latest_feedback.name.index(joint_name)
-                self.yaw_angles[i] = self.latest_feedback.position[idx]
+            if joint_name not in msg.name:
+                continue
+            idx = msg.name.index(joint_name)
+            if idx >= len(msg.position):
+                continue
+            angle = msg.position[idx]
+            # Firmware's failed AS5048B read reports -1000 degrees; reject it.
+            if isfinite(angle) and abs(angle) <= YAW_LIMIT + 0.1:
+                self.yaw_angles[i] = angle
+                self.yaw_feedback_at[i] = now
+            else:
+                self.yaw_feedback_at[i] = None
 
 
 def main(args=None):

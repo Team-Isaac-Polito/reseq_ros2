@@ -245,7 +245,8 @@ class Scaler(Node):
 
         cmd_vel = Twist()
         cmd_vel.linear.x = data.right.y  # Linear velocity (-1:1)
-        cmd_vel.angular.z = data.right.x
+        # Joystick +X points right; ROS positive yaw turns left.
+        cmd_vel.angular.z = -data.right.x
 
         # The app joystick is screen-oriented: X is right/left, Y is forward/back.
         # The arm controller expects Cartesian commands in arm_base_link:
