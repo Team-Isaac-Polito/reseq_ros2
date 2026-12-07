@@ -103,6 +103,8 @@ class FtlController(Node):
             # create publisher for the diff drive controllers
             pub = self.create_publisher(TwistStamped, f'/diff_controller{i + 1}/cmd_vel', 10)
             self.controller_pubs.append(pub)
+        # Sim only: module 1 caster wheels get the same command as diff_controller1
+        self.caster_pub = self.create_publisher(TwistStamped, '/caster_controller/cmd_vel', 10)
 
         # create publishers for yaw joint controllers (ForwardCommandController)
         self.yaw_pubs = []
@@ -399,6 +401,8 @@ class FtlController(Node):
 
             if self.enabled:
                 self.controller_pubs[mod_id].publish(out_msg)
+                if mod_id == 0:
+                    self.caster_pub.publish(out_msg)
 
             if mod_id != modules[-1]:  # for every module except the last one
                 if sign == 1:

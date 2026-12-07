@@ -1,3 +1,5 @@
+{# Wheeled sim: front wheels and casters are driven too. Track sim drives like the real robot. #}
+{% set wheel_sim = use_sim_time and not sim_tracks %}
 controller_manager:
   ros__parameters:
     update_rate: 100
@@ -11,6 +13,10 @@ controller_manager:
     diff_controller{{ i + 1 }}:
       type: diff_drive_controller/DiffDriveController
 {% endfor %}
+{% if wheel_sim %}
+    caster_controller:
+      type: diff_drive_controller/DiffDriveController
+{% endif %}
 {% endif %}
 
 {% if yaw_controllers %}
@@ -53,16 +59,23 @@ controller_manager:
 {% for i in range(num_modules) %}
 diff_controller{{ i + 1 }}:
   ros__parameters:
+    # Wheeled sim has no tracks: the front wheels are driven too, like the track would do
     left_wheel_names:
       - mod{{ i + 1 }}__left_back_wheel
+{% if wheel_sim %}
+      - mod{{ i + 1 }}__left_front_wheel
+{% endif %}
     right_wheel_names:
       - mod{{ i + 1 }}__right_back_wheel
+{% if wheel_sim %}
+      - mod{{ i + 1 }}__right_front_wheel
+{% endif %}
     position_feedback: false
     odom_frame_id: odom
     base_frame_id: rear_axle{{ i + 1 }}_link
     wheel_separation: {{ wheel_separation }}
     wheel_radius: {{ wheel_radius }}
-    wheels_per_side: 1
+    wheels_per_side: {{ 2 if wheel_sim else 1 }}
     use_stamped_vel: true
     enable_odom_tf: false  # EKF node publishes odom->base_link TF instead
     enable_odom: true  # FTL uses the tail module's speed when reversing
@@ -70,6 +83,25 @@ diff_controller{{ i + 1 }}:
     twist_covariance_diagonal: [0.001, 0.001, 0.0, 0.0, 0.0, 0.01]
 
 {% endfor %}
+{% if wheel_sim %}
+# Wheeled sim only: module 1 caster wheels (half radius, so a separate controller). ftl_controller
+# sends it the same command as diff_controller1. Separation = 2 * (d/4 + 0.02), see chassis.xacro.
+caster_controller:
+  ros__parameters:
+    left_wheel_names:
+      - mod1__small_front_left_wheel
+    right_wheel_names:
+      - mod1__small_front_right_wheel
+    position_feedback: false
+    odom_frame_id: caster_odom
+    base_frame_id: base_link
+    wheel_separation: {{ wheel_separation / 2 + 0.04 }}
+    wheel_radius: {{ wheel_radius / 2 }}
+    wheels_per_side: 1
+    use_stamped_vel: true
+    enable_odom_tf: false
+
+{% endif %}
 {% endif %}
 
 {% if arm_controller %}

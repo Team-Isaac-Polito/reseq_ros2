@@ -22,10 +22,16 @@
   <xacro:property name="EquivalentWheelDiameter" value="${r_eq*2}"/>
   <xacro:property name="ModuleWidth" value="${config['xacro']['ModuleWidth']}"/>
   <xacro:property name="TrackWidth" value="${config['xacro']['TrackWidth']}"/>
+  <!-- Without BodyWidth the body fills the space between the tracks, minus toll per side -->
+  <xacro:property name="BodyWidth" value="${config['xacro'].get('BodyWidth', ModuleWidth-2*TrackWidth-2*toll)}"/>
   <xacro:property name="ChassisTopAndBottomClearance" value="${config['xacro']['ChassisTopAndBottomClearance']}"/>
   
   <xacro:property name="WheelMass" value="${config['xacro']['WheelMass']}"/>
   <xacro:property name="ChassisMass" value="${config['xacro']['ChassisMass']}"/>
+
+  <xacro:property name="TrackMass" value="${config['xacro'].get('TrackMass', 0.3)}"/>
+  <xacro:property name="TrackMu1" value="${config['xacro'].get('TrackMu1', 0.8)}"/>
+  <xacro:property name="TrackMu2" value="${config['xacro'].get('TrackMu2', 0.5)}"/>
 
   <!-- joint related -->
   <xacro:property name="JointDiameter" value="${config['xacro']['JointDiameter']}"/>

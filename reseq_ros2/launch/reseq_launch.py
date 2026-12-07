@@ -45,6 +45,8 @@ def launch_setup(context, *args, **kwargs):
     launch_yaw_controllers = LaunchConfiguration('launch_yaw_controllers').perform(context)
     launch_pitch_controllers = LaunchConfiguration('launch_pitch_controllers').perform(context)
     passive_yaw = LaunchConfiguration('passive_yaw').perform(context)
+    sim_cameras = LaunchConfiguration('sim_cameras').perform(context)
+    sim_tracks = LaunchConfiguration('sim_tracks').perform(context)
     arm_max_cartesian_vel = LaunchConfiguration('arm_max_cartesian_vel').perform(context)
     arm_max_angular_vel = LaunchConfiguration('arm_max_angular_vel').perform(context)
     arm_max_joint_vel = LaunchConfiguration('arm_max_joint_vel').perform(context)
@@ -169,6 +171,8 @@ def launch_setup(context, *args, **kwargs):
                 'launch_yaw_controllers': launch_yaw_controllers,
                 'launch_pitch_controllers': launch_pitch_controllers,
                 'passive_yaw': passive_yaw,
+                'sim_cameras': sim_cameras,
+                'sim_tracks': sim_tracks,
             }.items(),
         )
     )
@@ -223,6 +227,8 @@ def generate_config_setup(context, *args, **kwargs):
         cmd.append('--no_body_controllers')
     if no_arm_controllers == 'true':
         cmd.append('--no_arm_controllers')
+    if LaunchConfiguration('sim_tracks').perform(context) == 'true':
+        cmd.append('--sim_tracks')
 
     generate_configs = ExecuteProcess(
         cmd=cmd,
@@ -347,6 +353,16 @@ def generate_launch_description():
                 'passive_yaw',
                 default_value='false',
                 description='Leave inter-module yaw joints unactuated',
+            ),
+            DeclareLaunchArgument(
+                'sim_cameras',
+                default_value='true',
+                description='Simulate the RGB-D and thermal cameras (Gazebo only)',
+            ),
+            DeclareLaunchArgument(
+                'sim_tracks',
+                default_value='false',
+                description='Simulate the tracks instead of the driven wheels (Gazebo only)',
             ),
             DeclareLaunchArgument('no_body_controllers', default_value='false'),
             DeclareLaunchArgument('no_arm_controllers', default_value='false'),

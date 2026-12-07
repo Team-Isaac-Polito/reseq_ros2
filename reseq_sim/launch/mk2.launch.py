@@ -44,6 +44,8 @@ def launch_setup(context, *args, **kwargs):
             'launch_yaw_controllers': 'true',
             'launch_pitch_controllers': 'true',
             'passive_yaw': 'false',
+            'sim_cameras': LaunchConfiguration('sim_cameras'),
+            'sim_tracks': LaunchConfiguration('sim_tracks'),
         }.items(),
     )
 
@@ -59,10 +61,13 @@ def launch_setup(context, *args, **kwargs):
         ),
         launch_arguments={
             'world': LaunchConfiguration('world'),
+            'headless': LaunchConfiguration('headless'),
+            'software_rendering': LaunchConfiguration('software_rendering'),
             'spawn_x': LaunchConfiguration('spawn_x'),
             'spawn_y': LaunchConfiguration('spawn_y'),
             'spawn_z': LaunchConfiguration('spawn_z'),
             'num_modules': num_modules,
+            'sim_tracks': LaunchConfiguration('sim_tracks'),
         }.items(),
     )
 
@@ -85,6 +90,26 @@ def generate_launch_description():
             'World to load in Gazebo. Available: simple_course.world, '
             'flat_krails.world, sloped_krails.world'
         ),
+    )
+    headless_arg = DeclareLaunchArgument(
+        'headless',
+        default_value='false',
+        description='Run the Gazebo server without the GUI',
+    )
+    software_rendering_arg = DeclareLaunchArgument(
+        'software_rendering',
+        default_value='false',
+        description='Render sensors on the CPU (llvmpipe). Recommended on WSL2.',
+    )
+    sim_cameras_arg = DeclareLaunchArgument(
+        'sim_cameras',
+        default_value='true',
+        description='Simulate the RGB-D and thermal cameras (false = faster, lidar-only perception)',
+    )
+    sim_tracks_arg = DeclareLaunchArgument(
+        'sim_tracks',
+        default_value='false',
+        description='Simulate the tracks (TrackController) instead of the driven wheels',
     )
     map_file_arg = DeclareLaunchArgument(
         'map_file',
@@ -112,6 +137,10 @@ def generate_launch_description():
             autonomy_arg,
             arm_arg,
             world_arg,
+            headless_arg,
+            software_rendering_arg,
+            sim_cameras_arg,
+            sim_tracks_arg,
             map_file_arg,
             spawn_x_arg,
             spawn_y_arg,

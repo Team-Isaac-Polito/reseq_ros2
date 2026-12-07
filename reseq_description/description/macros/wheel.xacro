@@ -20,7 +20,13 @@
             <xacro:property name="side_sign" value="1" />
         </xacro:if>
 
-        <xacro:if value="${pos == 'back'}">
+        <!-- Wheeled sim: front wheels are driven too, standing in for the track that links them to
+             the rear. Track sim: the wheels are only joints for ros2_control, the track link
+             touches the ground, so they lose visual and collision. -->
+        <xacro:property name="track_sim" value="${'$(arg sim_mode)' == 'true' and '$(arg sim_tracks)' == 'true'}" />
+        <xacro:property name="driven" value="${pos == 'back' or ('$(arg sim_mode)' == 'true' and not track_sim)}" />
+
+        <xacro:if value="${driven}">
             <joint name="mod${id}__${side}_${pos}_wheel" type="revolute">
                 <limit effort="${TractionTorque}" lower="-1e10" upper="1e10" velocity="${TractionVelocity}" />
                 <parent link="chassis${id}_link" />
@@ -29,7 +35,7 @@
                 <axis xyz="0 1 0" />
             </joint>
         </xacro:if>
-        <xacro:unless value="${pos == 'back'}">
+        <xacro:unless value="${driven}">
             <joint name="mod${id}__${side}_${pos}_wheel" type="continuous">
                 <parent link="chassis${id}_link" />
                 <child link="${side}_${pos}_wheel_${id}_link" />
@@ -39,6 +45,7 @@
         </xacro:unless>
 
         <link name="${side}_${pos}_wheel_${id}_link">
+        <xacro:unless value="${track_sim}">
         <visual>
             <origin xyz="0 0 0" rpy="${pi/2} 0 0" />
             <geometry>
@@ -53,6 +60,7 @@
             <cylinder radius="${EquivalentWheelDiameter/2}" length="${TrackWidth}" />
             </geometry>
         </collision>
+        </xacro:unless>
 
         <xacro:inertial_cylinder_y mass="${WheelMass}" length="${TrackWidth}"
             radius="${EquivalentWheelDiameter/2}">

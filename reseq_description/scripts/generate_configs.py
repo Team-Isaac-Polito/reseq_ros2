@@ -148,10 +148,12 @@ def generate_controllers_config(
     use_sim_time: bool,
     no_body_controllers: bool,
     no_arm_controllers: bool,
+    sim_tracks: bool = False,
 ):
     # Prepare template context
     context = {
         'use_sim_time': use_sim_time,
+        'sim_tracks': sim_tracks,
         'body_controllers': not no_body_controllers,
         'yaw_controllers': not no_body_controllers,
         'pitch_controllers': not no_body_controllers,
@@ -225,6 +227,11 @@ if __name__ == '__main__':
         action='store_true',
         help='Flag for omitting the controllers of the arm',
     )
+    parser.add_argument(
+        '--sim_tracks',
+        action='store_true',
+        help='Gazebo with tracks: only the rear wheels are driven, like on the real robot',
+    )
 
     args = parser.parse_args()
     config_file = args.config_file
@@ -239,7 +246,12 @@ if __name__ == '__main__':
         generate_final_config(version, config_file)
         # Generate reseq_controllers.yaml to avoid fatal errors
         generate_controllers_config(
-            version, config_file, use_sim_time, no_body_controllers, no_arm_controllers
+            version,
+            config_file,
+            use_sim_time,
+            no_body_controllers,
+            no_arm_controllers,
+            args.sim_tracks,
         )
         sys.exit(0)
     except Exception as e:

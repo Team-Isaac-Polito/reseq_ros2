@@ -10,6 +10,35 @@
             so we only expose control interfaces for the rear (back) wheels. -->
             <xacro:control_wheel_factory id="${module}" pos="back" side="left" />
             <xacro:control_wheel_factory id="${module}" pos="back" side="right" />
+            <!-- Track sim: the front wheels are passive like on the real robot, only read back
+                 so that their TF exists -->
+            <xacro:if value="${'$(arg sim_mode)' == 'true' and '$(arg sim_tracks)' == 'true'}">
+                <joint name="mod${module}__left_front_wheel">
+                    <state_interface name="position" />
+                    <state_interface name="velocity" />
+                </joint>
+                <joint name="mod${module}__right_front_wheel">
+                    <state_interface name="position" />
+                    <state_interface name="velocity" />
+                </joint>
+            </xacro:if>
+            <!-- Wheeled sim: drive the front wheels (and module 1 casters) as well -->
+            <xacro:if value="${'$(arg sim_mode)' == 'true' and '$(arg sim_tracks)' != 'true'}">
+                <xacro:control_wheel_factory id="${module}" pos="front" side="left" />
+                <xacro:control_wheel_factory id="${module}" pos="front" side="right" />
+                <xacro:if value="${module == 1}">
+                    <joint name="mod1__small_front_left_wheel">
+                        <state_interface name="position" />
+                        <command_interface name="velocity" />
+                        <state_interface name="velocity" />
+                    </joint>
+                    <joint name="mod1__small_front_right_wheel">
+                        <state_interface name="position" />
+                        <command_interface name="velocity" />
+                        <state_interface name="velocity" />
+                    </joint>
+                </xacro:if>
+            </xacro:if>
 
             <!-- 3DOF Joint -->
             <xacro:if value="${module != 1}">

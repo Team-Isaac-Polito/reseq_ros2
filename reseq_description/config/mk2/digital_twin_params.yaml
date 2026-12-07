@@ -1,10 +1,16 @@
 xacro:
   WheelBase: 0.2059
-  ModuleWidth: 0.2046
-  TrackWidth: 0.051    # narrow tracks
+  ModuleWidth: 0.2046  # outer track edge to outer track edge
+  TrackWidth: 0.0765   # measured on the SolidWorks model
+  BodyWidth: 0.050     # central body between the tracks, measured on the SolidWorks model
   ChassisTopAndBottomClearance: 0.0184
   WheelMass: 0.1
   ChassisMass: 2.5
+
+  # Gazebo track (sim_tracks): mass of the belt only, the wheels keep WheelMass
+  TrackMass: 0.3
+  TrackMu1: 0.8        # along the track
+  TrackMu2: 0.5        # sideways: the modules steer by skidding, like the real tracks
 
   JointDiameter: 0.0709
   JointABottomClearance: 0.0379

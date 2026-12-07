@@ -120,7 +120,7 @@
         <visual>
           <origin rpy="${pi/2} 0 0" />
           <geometry>
-            <cylinder radius="${JointDiameter/2}" length="${ModuleWidth-2*TrackWidth-toll*2}" />
+            <cylinder radius="${JointDiameter/2}" length="${BodyWidth}" />
           </geometry>
           <material name="JointColor" />
         </visual>

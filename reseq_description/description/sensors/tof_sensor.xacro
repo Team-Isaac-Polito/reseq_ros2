@@ -10,6 +10,10 @@
 
   <xacro:macro name="tof_sensor_array" params="parent_link prefix='tof'">
 
+    <!-- Track sim: the bracket is neither visible nor solid, so it does not hit steps before
+         the tracks. Links, masses and the ray sensors stay, so the ToF still measure. -->
+    <xacro:property name="tof_hidden" value="${'$(arg sim_mode)' == 'true' and '$(arg sim_tracks)' == 'true'}"/>
+
     <joint name="${prefix}_mount_joint" type="fixed">
       <parent link="${parent_link}"/>
       <child link="${prefix}_mount_link"/>
@@ -17,7 +21,7 @@
     </joint>
 
     <link name="${prefix}_mount_link">
-      
+      <xacro:unless value="${tof_hidden}">
       <visual>
         <origin xyz="0 0 0" rpy="0 0 0"/>
         <geometry><box size="${tof_wall} ${tof_d} ${tof_h}"/></geometry>
@@ -58,6 +62,7 @@
         <origin xyz="${tof_L/2} 0 0" rpy="0 0 0"/>
         <geometry><box size="${tof_L + tof_wall} ${tof_d} ${tof_h + tof_wall}"/></geometry>
       </collision>
+      </xacro:unless>
 
       <xacro:inertial_box mass="0.03" x="${tof_L}" y="${tof_d}" z="${tof_h}">
         <origin xyz="${tof_L/2} 0 0" rpy="0 0 0"/>
@@ -70,10 +75,12 @@
       <origin xyz="${tof_L - tof_c/2} 0 ${tof_h/2 - tof_c/2}" rpy="0 ${-pi/4} 0"/>
     </joint>
     <link name="${prefix}_up45_link">
+      <xacro:unless value="${tof_hidden}">
       <visual>
         <geometry><box size="0.005 0.022 0.022"/></geometry>
         <material name="IMUColor"/>
       </visual>
+      </xacro:unless>
       <xacro:inertial_box mass="0.005" x="0.005" y="0.022" z="0.022"><origin xyz="0 0 0" rpy="0 0 0"/></xacro:inertial_box>
     </link>
 
@@ -83,10 +90,12 @@
       <origin xyz="${tof_L} 0 0" rpy="0 0 0"/>
     </joint>
     <link name="${prefix}_front_link">
+      <xacro:unless value="${tof_hidden}">
       <visual>
         <geometry><box size="0.005 0.022 0.022"/></geometry>
         <material name="IMUColor"/>
       </visual>
+      </xacro:unless>
       <xacro:inertial_box mass="0.005" x="0.005" y="0.022" z="0.022"><origin xyz="0 0 0" rpy="0 0 0"/></xacro:inertial_box>
     </link>
 
@@ -96,10 +105,12 @@
       <origin xyz="${tof_L - tof_c/2} 0 ${-tof_h/2 + tof_c/2}" rpy="0 ${pi/4} 0"/>
     </joint>
     <link name="${prefix}_down45_link">
+      <xacro:unless value="${tof_hidden}">
       <visual>
         <geometry><box size="0.005 0.022 0.022"/></geometry>
         <material name="IMUColor"/>
       </visual>
+      </xacro:unless>
       <xacro:inertial_box mass="0.005" x="0.005" y="0.022" z="0.022"><origin xyz="0 0 0" rpy="0 0 0"/></xacro:inertial_box>
     </link>
 
@@ -109,10 +120,12 @@
       <origin xyz="${(tof_L - tof_c)/2} 0 ${-tof_h/2}" rpy="0 ${pi/2} 0"/>
     </joint>
     <link name="${prefix}_down_link">
+      <xacro:unless value="${tof_hidden}">
       <visual>
         <geometry><box size="0.005 0.022 0.022"/></geometry>
         <material name="IMUColor"/>
       </visual>
+      </xacro:unless>
       <xacro:inertial_box mass="0.005" x="0.005" y="0.022" z="0.022"><origin xyz="0 0 0" rpy="0 0 0"/></xacro:inertial_box>
     </link>
 

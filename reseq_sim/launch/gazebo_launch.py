@@ -31,11 +31,19 @@ def launch_setup(context, *args, **kwargs):
     world_path = PathJoinSubstitution(
         [get_package_share_directory(package_name), 'worlds', LaunchConfiguration('world')]
     )
+    # On WSL2 the GPU is reached through D3D12 and every sensor render pays a large fixed
+    # readback cost: the small lidar/ToF renders run several times faster on the CPU (llvmpipe).
+    if LaunchConfiguration('software_rendering').perform(context) == 'true':
+        os.environ['LIBGL_ALWAYS_SOFTWARE'] = '1'
+
+    # headless: server only (-s), no GUI window. Much faster on machines without a GPU.
+    headless = LaunchConfiguration('headless').perform(context) == 'true'
+    gz_flags = '-s -r -v4 ' if headless else '-r -v4 '
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             [os.path.join(get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')]
         ),
-        launch_arguments={'gz_args': ['-r -v4 ', world_path], 'on_exit_shutdown': 'true'}.items(),
+        launch_arguments={'gz_args': [gz_flags, world_path], 'on_exit_shutdown': 'true'}.items(),
     )
 
     # the `create` node is in charge of spawing the robot in gazebo
@@ -67,6 +75,22 @@ def launch_setup(context, *args, **kwargs):
     )
     with open(base_bridge_path) as f:
         bridge_config = yaml.safe_load(f)
+
+    # Track surface speeds from track_relay to the TrackController of each track
+    if LaunchConfiguration('sim_tracks').perform(context) == 'true':
+        num_modules = int(LaunchConfiguration('num_modules').perform(context))
+        for module in range(1, num_modules + 1):
+            for side in ('left', 'right'):
+                topic = f'/model/reseq/link/{side}_track_{module}_link/track_cmd_vel'
+                bridge_config.append(
+                    {
+                        'ros_topic_name': topic,
+                        'gz_topic_name': topic,
+                        'ros_type_name': 'std_msgs/msg/Float64',
+                        'gz_type_name': 'gz.msgs.Double',
+                        'direction': 'ROS_TO_GZ',
+                    }
+                )
 
     # Write merged config to a temp file so the bridge node can read it
     tmp = tempfile.NamedTemporaryFile(
@@ -105,6 +129,12 @@ def generate_launch_description():
         description='Number of robot modules — used to add IMU bridge entries dynamically',
     )
 
+    sim_tracks_arg = DeclareLaunchArgument(
+        'sim_tracks',
+        default_value='false',
+        description='Bridge the track speed topics (robot spawned with sim_tracks)',
+    )
+
     spawn_x_arg = DeclareLaunchArgument(
         'spawn_x',
         default_value='0.0',
@@ -123,11 +153,26 @@ def generate_launch_description():
         description='Initial z position for the robot spawn in Gazebo',
     )
 
+    headless_arg = DeclareLaunchArgument(
+        'headless',
+        default_value='false',
+        description='Run the Gazebo server without the GUI',
+    )
+
+    software_rendering_arg = DeclareLaunchArgument(
+        'software_rendering',
+        default_value='false',
+        description='Render sensors on the CPU (llvmpipe). Recommended on WSL2.',
+    )
+
     return LaunchDescription(
         [
             world_arg,
+            headless_arg,
+            software_rendering_arg,
             bridge_file_arg,
             num_modules_arg,
+            sim_tracks_arg,
             spawn_x_arg,
             spawn_y_arg,
             spawn_z_arg,

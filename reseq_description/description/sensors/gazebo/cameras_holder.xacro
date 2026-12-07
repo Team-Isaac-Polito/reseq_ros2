@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<robot>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
     <!-- THIS FILE DEFINES THE END EFFECTOR CAMERA HOLDER -->
     <joint name="cameras_holder_joint" type="fixed">
@@ -24,6 +24,10 @@
     <gazebo reference="cameras_holder_link">
         <!--http://sdformat.org/spec?ver=1.12&elem=sensor-->
         <material>Gazebo/Red</material>
+    </gazebo>
+
+    <xacro:if value="$(arg sim_cameras)">
+    <gazebo reference="cameras_holder_link">
 
         <sensor name="rgbd_camera" type="rgbd_camera">
             <pose relative_to="cameras_holder_link"> 0 0 0 0 0 0 </pose>
@@ -76,4 +80,5 @@
 
         </sensor>
     </gazebo>
+    </xacro:if>
 </robot>
