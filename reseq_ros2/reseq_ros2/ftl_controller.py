@@ -536,14 +536,17 @@ class FtlController(Node):
         alert_msg.data = self.emergency_stop_active
         self.ui_alert_pub.publish(alert_msg)
 
-    def save_hazmat_to_csv(self, x, y, z):
+    def save_hazmat_to_csv(self, name, x, y, z):
         """Appends the newly approved hazmat coordinates to RAM list and permanent unique CSV file."""
         self.approved_hazmats.append((x, y, z))
         os.makedirs(os.path.dirname(self.csv_file_path), exist_ok=True)
+        write_header = not os.path.exists(self.csv_file_path) or os.path.getsize(self.csv_file_path) == 0
 
         with open(self.csv_file_path, mode='a', newline='') as file:
             writer = csv.writer(file)
-            writer.writerow([datetime.now().isoformat(), x, y, z])
+            if write_header:
+                writer.writerow(['timestamp', 'name', 'x', 'y', 'z'])
+            writer.writerow([datetime.now().isoformat(), name, x, y, z])
 
     def detection_callback(self, msg):
         """Processes incoming object detections."""
@@ -555,9 +558,11 @@ class FtlController(Node):
             req = ComputeCoordinate.Request()
             req.detection = msg
             future = self.compute_coord_cli.call_async(req)
-            future.add_done_callback(self.handle_compute_response)
+            future.add_done_callback(
+                lambda f, hazmat_name=msg.name: self.handle_compute_response(f, hazmat_name)
+            )
 
-    def handle_compute_response(self, future):
+    def handle_compute_response(self, future, name=''):
         """Apply emergency brake if returned 3D coordinates are new"""
         try:
             response = future.result()
@@ -590,7 +595,7 @@ class FtlController(Node):
                         for pub in self.controller_pubs:
                             pub.publish(TwistStamped())
 
-                        self.save_hazmat_to_csv(x, y, z)
+                        self.save_hazmat_to_csv(name, x, y, z)
                         self.get_logger().info(
                             'Coordinates cached. Awaiting UI operator validation...'
                         )
@@ -598,7 +603,7 @@ class FtlController(Node):
                         self.get_logger().info(
                             f'NEW HAZMAT DETECTED [X:{x:.2f}, Y:{y:.2f}] but E-STOP is disabled via parameter.'
                         )
-                        self.save_hazmat_to_csv(x, y, z)
+                        self.save_hazmat_to_csv(name, x, y, z)
 
         except Exception as e:
             self.get_logger().error(f'Error computing 3D coordinate for hazmat: {e}')
