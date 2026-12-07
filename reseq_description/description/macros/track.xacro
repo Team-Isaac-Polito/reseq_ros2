@@ -11,8 +11,8 @@
 
     <xacro:macro name="track_factory" params="id side">
 
-        <!-- Same side convention as wheel_factory: the 'left' track sits where the 'left' wheels are -->
-        <xacro:property name="side_sign" value="${1 if side == 'right' else -1}" />
+        <!-- Same side convention as wheel_factory (ROS: left = +y) -->
+        <xacro:property name="side_sign" value="${1 if side == 'left' else -1}" />
 
         <joint name="mod${id}__${side}_track_joint" type="fixed">
             <parent link="chassis${id}_link" />
