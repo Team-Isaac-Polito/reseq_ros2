@@ -145,7 +145,8 @@ def launch_setup(context, *args, **kwargs):
             {
                 'robot_description': robot_description,
                 'use_sim_time': sim_branch_use_sim_time == 'true',
-                'publish_frequency': 50.0,
+                # Match joint_state_broadcaster rate (100 Hz) to eliminate chassis TF lag
+                'publish_frequency': 100.0,
             }
         ],
         arguments=['--ros-args', '--log-level', external_log_level],
@@ -195,7 +196,7 @@ def launch_setup(context, *args, **kwargs):
             )
         )
 
-    if launch_yaw_controllers:
+    if launch_yaw_controllers and not passive_yaw:
         for i in range(num_modules - 1):
             body_spawners.append(_spawner(f'yaw_controller{i + 2}', external_log_level))
 
