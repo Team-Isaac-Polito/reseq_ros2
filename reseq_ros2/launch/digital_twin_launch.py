@@ -186,8 +186,21 @@ def launch_setup(context, *args, **kwargs):
         arm_velocity_spawner = _spawner('joint_group_velocity_controller', external_log_level)
         # Sim: Gazebo beak joint. Hardware: CAN 0x5B via ReseqHardware.
         beak_spawner = _spawner('beak_controller', external_log_level)
+        # Hardware: CAN 0x75 via ReseqHardware. Sim: led_sim drives a Gazebo light.
         if sim_mode == 'false':
             led_spawner = _spawner('led_controller', external_log_level)
+        else:
+            launch_config.append(
+                Node(
+                    package='reseq_ros2',
+                    executable='led_sim',
+                    parameters=[
+                        os.path.join(description_share, 'config', 'led_hp.yaml'),
+                        {'use_sim_time': True},
+                    ],
+                    arguments=['--ros-args', '--log-level', external_log_level],
+                )
+            )
 
     for i in range(num_modules):
         body_spawners.append(_spawner(f'imu{i + 1}_broadcaster', external_log_level))
