@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+    <!-- MOD1 LED HP as a Gazebo spot light, off at startup; driven by led_sim -->
+    <xacro:property name="led"
+        value="${xacro.load_yaml('$(find reseq_description)/config/led_hp.yaml')['led_sim']['ros__parameters']}"/>
+    <xacro:property name="v" value="${lambda l: ' '.join(str(x) for x in l)}"/>
+
+    <gazebo reference="${led['link']}">
+        <light name="${led['light_name']}" type="spot">
+            <pose>${v(led['pose'])}</pose>
+            <diffuse>${v(led['diffuse'])}</diffuse>
+            <specular>${v(led['specular'])}</specular>
+            <intensity>0</intensity>
+            <direction>${v(led['direction'])}</direction>
+            <attenuation>
+                <range>${led['range']}</range>
+                <constant>${led['attenuation_constant']}</constant>
+                <linear>${led['attenuation_linear']}</linear>
+                <quadratic>${led['attenuation_quadratic']}</quadratic>
+            </attenuation>
+            <spot>
+                <inner_angle>${led['spot_inner_angle']}</inner_angle>
+                <outer_angle>${led['spot_outer_angle']}</outer_angle>
+                <falloff>${led['spot_falloff']}</falloff>
+            </spot>
+            <cast_shadows>false</cast_shadows>
+        </light>
+    </gazebo>
+
+</robot>
