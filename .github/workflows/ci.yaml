@@ -16,9 +16,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Packages built and tested on the robot distro (Humble)
+  ROBOT_PACKAGES: reseq_interfaces reseq_description reseq_hardware reseq_ros2 reseq_arm_mk2
+  TESTED_PACKAGES: reseq_hardware reseq_ros2 reseq_arm_mk2
   LINTED_PACKAGES: reseq_description reseq_hardware reseq_ros2 reseq_arm_mk2 reseq_sim
-  # Keep in sync with the version in README.md (Development dependencies)
   RUFF_VERSION: 0.17.6
+  # Only needed by the arm reachability study, not by the build or the tests
+  ROSDEP_SKIP_KEYS: reach_ros
 
 defaults:
   run:
@@ -105,10 +109,197 @@ jobs:
           sys.exit(1 if errors else 0)
           EOF
 
+  unit-test:
+    name: Build & Unit Tests
+    runs-on: ubuntu-latest
+    container:
+      image: ros:humble-ros-base
+    steps:
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Fetch reseq_interfaces
+        working-directory: src
+        run: |
+          git config --global --add safe.directory '*'
+          git submodule update --init --depth 1 reseq_interfaces
+      - name: Install dependencies
+        run: |
+          rosdep update --rosdistro humble
+          rosdep install -y --ignore-src --rosdistro humble \
+            --from-paths $(printf 'src/%s ' ${ROBOT_PACKAGES}) \
+            -t build -t buildtool -t build_export -t buildtool_export -t test \
+            --skip-keys "${ROSDEP_SKIP_KEYS}"
+          apt-get install -y --no-install-recommends python3-jinja2 python3-numpy
+      - name: Build
+        run: |
+          source /opt/ros/humble/setup.bash
+          colcon build --packages-select ${ROBOT_PACKAGES} \
+            --cmake-args -DBUILD_TESTING=ON --event-handlers console_cohesion+
+      - name: Unit tests
+        run: |
+          source install/setup.bash
+          colcon test --packages-select ${TESTED_PACKAGES} \
+            --pytest-args -m unit --ctest-args -LE "linter|vcan" \
+            --event-handlers console_cohesion+
+          colcon test-result --verbose
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results
+          path: build/*/test_results/**/*.xml
+          if-no-files-found: ignore
+
+  integration:
+    name: ROS Integration
+    runs-on: ubuntu-latest
+    container:
+      image: ros:humble-ros-base
+    env:
+      ROS_LOCALHOST_ONLY: '1'
+    steps:
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Fetch reseq_interfaces
+        working-directory: src
+        run: |
+          git config --global --add safe.directory '*'
+          git submodule update --init --depth 1 reseq_interfaces
+      - name: Install dependencies
+        run: |
+          rosdep update --rosdistro humble
+          rosdep install -y --ignore-src --rosdistro humble \
+            --from-paths $(printf 'src/%s ' ${ROBOT_PACKAGES}) \
+            -t build -t buildtool -t build_export -t buildtool_export -t test \
+            --skip-keys "${ROSDEP_SKIP_KEYS}"
+          apt-get install -y --no-install-recommends python3-jinja2 python3-numpy
+      - name: Build
+        run: |
+          source /opt/ros/humble/setup.bash
+          colcon build --packages-select ${ROBOT_PACKAGES} --event-handlers console_cohesion+
+      - name: Node, launch and inter-node communication tests
+        timeout-minutes: 15
+        run: |
+          source install/setup.bash
+          # Sequential: launch tests share the ROS graph of the runner
+          colcon test --packages-select reseq_ros2 --executor sequential \
+            --pytest-args -m "integration or launch" --event-handlers console_cohesion+
+          colcon test-result --verbose
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-test-results
+          path: build/*/pytest.xml
+          if-no-files-found: ignore
+
+  simulation:
+    name: Gazebo Simulation
+    runs-on: ubuntu-latest
+    container:
+      # The simulation stack runs on Jazzy + Gazebo Harmonic (see docker/Dockerfile.gazebo)
+      image: ros:jazzy-ros-base
+    env:
+      ROS_LOCALHOST_ONLY: '1'
+    steps:
+      - name: Install git
+        run: apt-get update && apt-get install -y --no-install-recommends git
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - name: Fetch reseq_interfaces
+        working-directory: src
+        run: |
+          git config --global --add safe.directory '*'
+          git submodule update --init --depth 1 reseq_interfaces
+      - name: Install dependencies
+        run: |
+          apt-get install -y --no-install-recommends \
+            python3-jinja2 python3-numpy \
+            ros-jazzy-controller-manager ros-jazzy-diff-drive-controller \
+            ros-jazzy-forward-command-controller ros-jazzy-gz-ros2-control \
+            ros-jazzy-imu-sensor-broadcaster ros-jazzy-joint-state-broadcaster \
+            ros-jazzy-robot-state-publisher ros-jazzy-ros-gz-bridge ros-jazzy-ros-gz-sim \
+            ros-jazzy-velocity-controllers ros-jazzy-xacro
+          rosdep update --rosdistro jazzy
+          rosdep install -y --ignore-src --rosdistro jazzy \
+            --from-paths src/reseq_interfaces src/reseq_description src/reseq_ros2 \
+              src/reseq_arm_mk2 src/reseq_sim \
+            -t build -t buildtool -t build_export -t buildtool_export -t test \
+            --skip-keys "${ROSDEP_SKIP_KEYS}"
+      - name: Build simulation stack
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --event-handlers console_cohesion+ --packages-select \
+            reseq_interfaces reseq_description reseq_arm_mk2 reseq_ros2 reseq_sim
+      - name: Headless simulation tests
+        timeout-minutes: 30
+        run: |
+          source install/setup.bash
+          # Tests marked/labelled "simulation" start Gazebo server-only (no GUI, no RViz)
+          colcon test --packages-select reseq_ros2 reseq_sim --executor sequential \
+            --pytest-args -m simulation --ctest-args -L simulation \
+            --event-handlers console_cohesion+
+          colcon test-result --verbose
+
+  can:
+    name: CAN Bus (vcan)
+    # Runs on the runner host: a container cannot load the vcan kernel module
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - uses: ros-tooling/setup-ros@v0.7
+        with:
+          required-ros-distributions: humble
+      - name: Create the virtual CAN FD interface
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "linux-modules-extra-$(uname -r)"
+          sudo modprobe vcan
+          sudo ip link add dev vcan0 type vcan
+          sudo ip link set vcan0 mtu 72
+          sudo ip link set up vcan0
+          ip -details link show vcan0
+      - name: Install dependencies
+        run: |
+          source /opt/ros/humble/setup.bash
+          rosdep update --rosdistro humble
+          rosdep install -y --ignore-src --rosdistro humble --from-paths src/reseq_hardware \
+            -t build -t buildtool -t build_export -t buildtool_export -t test
+      - name: Build
+        run: |
+          source /opt/ros/humble/setup.bash
+          colcon build --packages-select reseq_hardware \
+            --cmake-args -DBUILD_TESTING=ON --event-handlers console_cohesion+
+      - name: Hardware interface on vcan0
+        env:
+          # Fail instead of skipping if vcan0 is missing
+          RESEQ_REQUIRE_VCAN: '1'
+        run: |
+          source install/setup.bash
+          colcon test --packages-select reseq_hardware --ctest-args -L vcan \
+            --event-handlers console_cohesion+
+          colcon test-result --verbose
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: can-test-results
+          path: build/*/test_results/**/*.xml
+          if-no-files-found: ignore
+
   ci-gate:
     name: CI Gate
     if: always()
-    needs: [format, lint]
+    needs: [format, lint, unit-test, integration, simulation, can]
     runs-on: ubuntu-latest
     steps:
       - name: Require every job to succeed
