@@ -402,21 +402,21 @@ TEST_F(ReseqHardwareVcan, ConfigureFailsWithoutTheCanInterface)
 TEST_F(ReseqHardwareVcan, MotorFeedbackIsScaledIntoTheWheelsOfItsModule)
 {
   ASSERT_NO_FATAL_FAILURE(bring_up());
-  // 0x22: 2 × float32 RPM, left at offset 0 and right at offset 4, for front and back wheels
+  // 0x22: 2 × float32 RPM, STM32 right-first: right rear wheel at offset 0, left at offset 4
   ASSERT_TRUE(firmware_->send(from_module(MOTOR_FEEDBACK, MOD1), floats({100.0f, -50.0f})));
   ASSERT_TRUE(firmware_->send(from_module(MOTOR_FEEDBACK, MOD2), floats({20.0f, 30.0f})));
 
   ASSERT_TRUE(
     read_until(
       [this]() {
-        return std::abs(state("mod2__right_back_wheel/velocity") - 30.0 * RPM_TO_RAD_S) < 1e-4;
+        return std::abs(state("mod2__left_back_wheel/velocity") - 30.0 * RPM_TO_RAD_S) < 1e-4;
       }));
-  EXPECT_NEAR(state("mod1__left_front_wheel/velocity"), 100.0 * RPM_TO_RAD_S, 1e-4);
-  EXPECT_NEAR(state("mod1__left_back_wheel/velocity"), 100.0 * RPM_TO_RAD_S, 1e-4);
-  EXPECT_NEAR(state("mod1__right_front_wheel/velocity"), -50.0 * RPM_TO_RAD_S, 1e-4);
-  EXPECT_NEAR(state("mod1__right_back_wheel/velocity"), -50.0 * RPM_TO_RAD_S, 1e-4);
-  EXPECT_NEAR(state("mod2__left_front_wheel/velocity"), 20.0 * RPM_TO_RAD_S, 1e-4);
-  EXPECT_NEAR(state("mod2__right_front_wheel/velocity"), 30.0 * RPM_TO_RAD_S, 1e-4);
+  EXPECT_NEAR(state("mod1__right_back_wheel/velocity"), 100.0 * RPM_TO_RAD_S, 1e-4);
+  EXPECT_NEAR(state("mod1__left_back_wheel/velocity"), -50.0 * RPM_TO_RAD_S, 1e-4);
+  EXPECT_NEAR(state("mod2__right_back_wheel/velocity"), 20.0 * RPM_TO_RAD_S, 1e-4);
+  // the front wheels are passive idlers: no CAN feedback reaches them
+  EXPECT_EQ(state("mod1__right_front_wheel/velocity"), 0.0);
+  EXPECT_EQ(state("mod1__left_front_wheel/velocity"), 0.0);
 }
 
 TEST_F(ReseqHardwareVcan, FeedbackOlderThan500msIsIgnored)
@@ -425,8 +425,8 @@ TEST_F(ReseqHardwareVcan, FeedbackOlderThan500msIsIgnored)
   ASSERT_TRUE(firmware_->send(from_module(MOTOR_FEEDBACK, MOD1), floats({100.0f, 100.0f})));
   std::this_thread::sleep_for(600ms);
   read();
-  EXPECT_EQ(state("mod1__left_front_wheel/velocity"), 0.0);
-  EXPECT_EQ(state("mod1__right_front_wheel/velocity"), 0.0);
+  EXPECT_EQ(state("mod1__right_back_wheel/velocity"), 0.0);
+  EXPECT_EQ(state("mod1__left_back_wheel/velocity"), 0.0);
 }
 
 TEST_F(ReseqHardwareVcan, ShortFrameOnlyUpdatesTheFieldsItContains)
@@ -436,18 +436,17 @@ TEST_F(ReseqHardwareVcan, ShortFrameOnlyUpdatesTheFieldsItContains)
   ASSERT_TRUE(
     read_until(
       [this]() {
-        return std::abs(state("mod1__right_front_wheel/velocity") - 70.0 * RPM_TO_RAD_S) < 1e-4;
+        return std::abs(state("mod1__left_back_wheel/velocity") - 70.0 * RPM_TO_RAD_S) < 1e-4;
       }));
 
-  // 4 bytes: the left wheels (offset 0) fit, the right wheels (offset 4) keep their value
+  // 4 bytes: the right wheel (offset 0) fits, the left wheel (offset 4) keeps its value
   ASSERT_TRUE(firmware_->send(from_module(MOTOR_FEEDBACK, MOD1), floats({40.0f})));
   ASSERT_TRUE(
     read_until(
       [this]() {
-        return std::abs(state("mod1__left_front_wheel/velocity") - 40.0 * RPM_TO_RAD_S) < 1e-4;
+        return std::abs(state("mod1__right_back_wheel/velocity") - 40.0 * RPM_TO_RAD_S) < 1e-4;
       }));
-  EXPECT_NEAR(state("mod1__right_front_wheel/velocity"), 70.0 * RPM_TO_RAD_S, 1e-4);
-  EXPECT_NEAR(state("mod1__right_back_wheel/velocity"), 70.0 * RPM_TO_RAD_S, 1e-4);
+  EXPECT_NEAR(state("mod1__left_back_wheel/velocity"), 70.0 * RPM_TO_RAD_S, 1e-4);
 }
 
 TEST_F(ReseqHardwareVcan, RawImuFramesAreConvertedToSiUnits)
@@ -484,8 +483,8 @@ TEST_F(ReseqHardwareVcan, WheelSetpointsAreSentEveryCycle)
   for (const canfd_frame & frame : frames) {
     EXPECT_TRUE(frame.can_id & CAN_EFF_FLAG) << "29-bit identifier expected";
     EXPECT_EQ(frame.len, 8);
-    EXPECT_NEAR(float_at(frame, 0), 10.0f, 1e-3);
-    EXPECT_NEAR(float_at(frame, 4), -5.0f, 1e-3);
+    EXPECT_NEAR(float_at(frame, 0), -5.0f, 1e-3);  // right first
+    EXPECT_NEAR(float_at(frame, 4), 10.0f, 1e-3);
   }
 }
 
