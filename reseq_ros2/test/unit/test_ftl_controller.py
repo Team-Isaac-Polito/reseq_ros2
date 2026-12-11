@@ -4,7 +4,7 @@ The time step is fixed and publishers are replaced by recording doubles, so the
 controller is exercised deterministically by calling its callbacks directly.
 """
 
-from math import isclose, pi
+from math import pi
 
 import pytest
 from geometry_msgs.msg import Twist, Vector3
@@ -16,6 +16,9 @@ from reseq_ros2.ftl_controller import PITCH_LIMIT, YAW_LIMIT, FtlController
 from helpers import RecordingPublisher, load_description_config
 
 CONSTS = load_description_config('mk2', 'ftl_controller_consts.yaml')['ftl_controller_consts']
+SCALER = load_description_config('mk2', 'scaler_consts.yaml')['scaler_consts']
+MAX_LIN = SCALER['r_linear_vel'][1]
+MAX_INV_RADIUS = SCALER['r_inverse_radius'][1]
 A, B = CONSTS['a'], CONSTS['b']
 MODULES = [0x21, 0x22, 0x23]
 DT = 0.05
@@ -81,15 +84,18 @@ class TestKinematics:
         assert ftl.kinematic(-0.2, 0.0, 0.0, reverse=True) == pytest.approx((-0.2, 0.0))
 
     def test_follower_of_a_spinning_straight_chain(self, ftl):
-        # Rotating about the head centre, the follower's centre is (a + b) behind it:
-        # lateral speed only, so no forward component and a counter-rotation of a/b
+        # The head spins about its centre, its rear hinge is b behind it and the
+        # follower's centre a behind the hinge: the hinge only moves sideways, so the
+        # follower has no forward speed and counter-rotates by b/a
         v, w = ftl.kinematic(0.0, 1.0, 0.0)
         assert v == pytest.approx(0.0)
-        assert w == pytest.approx(-A / B)
+        assert w == pytest.approx(-B / A)
 
-    def test_bent_joint_converts_rotation_into_forward_speed(self, ftl):
+    def test_bent_joint_converts_rotation_into_linear_speed(self, ftl):
+        # Follower turned +90 deg (URDF yaw): the hinge moving to the head's right
+        # is straight behind the follower, so it is pushed backward at b * w
         v, _ = ftl.kinematic(0.0, 1.0, pi / 2)
-        assert v == pytest.approx(A)
+        assert v == pytest.approx(-B)
 
 
 class TestInterpolation:
@@ -135,8 +141,9 @@ class TestTurning:
     def test_followers_bend_towards_the_turn(self, ftl, w):
         drive(ftl, 0.19, w, steps=80)
         yaw = last_yaw_commands(ftl)
-        # Left turn (w > 0) bends the joints positively, right turn negatively
-        assert all(y * w > 0 for y in yaw), yaw
+        # URDF yaw is the rear module relative to the front one: a left turn (w > 0)
+        # leaves the followers pointing right of the module ahead, so yaw is negative
+        assert all(y * w < 0 for y in yaw), yaw
         assert all(abs(y) <= YAW_LIMIT + 1e-9 for y in yaw)
 
     def test_head_receives_the_commanded_twist(self, ftl):
@@ -154,15 +161,19 @@ class TestTurning:
                 assert abs(after - before) <= ftl.joint_vel_limit * DT + 1e-9
             previous = current
 
-    def test_yaw_commands_saturate_at_joint_limit(self, ftl):
-        drive(ftl, 0.19, 5.0, steps=200)
+    @pytest.mark.parametrize('direction', [1.0, -1.0])
+    def test_tightest_teleop_turn_saturates_at_joint_limit(self, ftl, direction):
+        # Full speed with full stick: the sharpest turn the scaler can command
+        w = direction * MAX_INV_RADIUS * MAX_LIN
+        drive(ftl, MAX_LIN, w, steps=400)
         assert all(abs(y) <= YAW_LIMIT + 1e-9 for y in ftl.yaw_commands)
-        assert isclose(abs(ftl.yaw_commands[0]), YAW_LIMIT, abs_tol=1e-6)
+        assert ftl.yaw_commands == pytest.approx([-direction * YAW_LIMIT] * 2, abs=1e-3)
 
     @pytest.mark.parametrize('w', [1.0, -1.0])
-    def test_pure_rotation_bends_joints_to_the_limit(self, ftl, w):
+    def test_pure_rotation_bends_joints_like_a_turn(self, ftl, w):
         drive(ftl, 0.0, w, steps=100)
-        assert ftl.yaw_commands[0] == pytest.approx(w * YAW_LIMIT)
+        assert all(y * w < 0 for y in ftl.yaw_commands), ftl.yaw_commands
+        assert all(abs(y) <= YAW_LIMIT + 1e-9 for y in ftl.yaw_commands)
 
     def test_reversing_publishes_to_every_module(self, ftl):
         drive(ftl, 0.19, 0.3, steps=30)
