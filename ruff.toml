@@ -1,7 +1,17 @@
 line-length = 99
+# Git submodules are linted in their own repositories
+extend-exclude = ["computer_vision", "is_slam", "reseq_interfaces"]
 
 [format]
 quote-style = "single"
+
+[lint]
+# Explicit rule set, so that a ruff upgrade does not silently change what CI enforces
+select = ["E4", "E7", "E9", "F", "I"]
+
+[lint.isort]
+known-first-party = ["reseq_ros2", "reseq_interfaces", "reseq_arm_mk2", "kdl_parser_py"]
+known-local-folder = ["helpers"]
 
 [lint.pycodestyle]
 max-line-length = 99

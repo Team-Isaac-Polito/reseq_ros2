@@ -87,13 +87,15 @@ def generate_launch_description():
     activate_event = RegisterEventHandler(
         OnStateTransition(
             target_lifecycle_node=slam_node,
-            start_state="configuring",
-            goal_state="inactive",
+            start_state='configuring',
+            goal_state='inactive',
             entities=[
-                EmitEvent(event=ChangeState(
-                    lifecycle_node_matcher=matches_action(slam_node),
-                    transition_id=Transition.TRANSITION_ACTIVATE,
-                ))
+                EmitEvent(
+                    event=ChangeState(
+                        lifecycle_node_matcher=matches_action(slam_node),
+                        transition_id=Transition.TRANSITION_ACTIVATE,
+                    )
+                )
             ],
         )
     )

@@ -12,11 +12,15 @@
   <depend>hardware_interface</depend>
   <depend>pluginlib</depend>
   <depend>rclcpp</depend>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>ament_index_cpp</depend>
   <depend>yaml-cpp</depend>
 
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>ros2_control</exec_depend>
 
+  <test_depend>ament_cmake_gmock</test_depend>
+  <test_depend>ros2_control_test_assets</test_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
 

@@ -74,6 +74,17 @@ if(BUILD_TESTING)
 
   ament_add_gmock(test_payload_codec test/test_payload_codec.cpp)
   target_link_libraries(test_payload_codec reseq_hardware)
+
+  # Hardware interface against a fake firmware on vcan0 (CAN FD). Skipped when vcan0 does
+  # not exist, unless RESEQ_REQUIRE_VCAN is set. Run it with: ctest -L vcan
+  ament_add_gmock(test_reseq_hardware_vcan test/test_reseq_hardware_vcan.cpp TIMEOUT 120)
+  target_link_libraries(test_reseq_hardware_vcan reseq_hardware)
+  ament_target_dependencies(test_reseq_hardware_vcan
+    hardware_interface
+    rclcpp
+    rclcpp_lifecycle
+  )
+  set_tests_properties(test_reseq_hardware_vcan PROPERTIES LABELS "vcan")
   # the following line skips the linter which checks for copyrights
   # comment the line when a copyright and license is added to all source files
   set(ament_cmake_copyright_FOUND TRUE)
