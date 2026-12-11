@@ -127,25 +127,27 @@ class TestTraction:
         assert cmd.angular.z == pytest.approx(0.0)
 
     def test_forward_turn_uses_curvature(self, scaler):
+        # Stick X is right-positive, ROS yaw is left-positive: stick right turns right
         send(scaler, ry=1.0, rx=0.5)
         cmd = scaler.speed_pub.last
         assert cmd.linear.x == pytest.approx(MAX_LIN)
         # angular = curvature * linear velocity
-        assert cmd.angular.z == pytest.approx(0.5 * MAX_INV_RADIUS * MAX_LIN)
+        assert cmd.angular.z == pytest.approx(-0.5 * MAX_INV_RADIUS * MAX_LIN)
 
     def test_backward_turn_keeps_curvature_sign(self, scaler):
         # Same stick X while reversing: the path bends to the same side, so yaw rate flips
         send(scaler, ry=-1.0, rx=0.5)
         cmd = scaler.speed_pub.last
         assert cmd.linear.x == pytest.approx(-MAX_LIN)
-        assert cmd.angular.z == pytest.approx(-0.5 * MAX_INV_RADIUS * MAX_LIN)
+        assert cmd.angular.z == pytest.approx(0.5 * MAX_INV_RADIUS * MAX_LIN)
 
     @pytest.mark.parametrize('rx', [1.0, -1.0])
     def test_turn_in_place_when_linear_input_in_deadzone(self, scaler, rx):
         send(scaler, ry=0.05, rx=rx)
         cmd = scaler.speed_pub.last
         assert cmd.linear.x == pytest.approx(0.0)
-        assert cmd.angular.z == pytest.approx(rx * MAX_ANG)
+        # Stick right (rx > 0) spins clockwise (negative yaw)
+        assert cmd.angular.z == pytest.approx(-rx * MAX_ANG)
 
     def test_small_turn_input_is_not_a_spin(self, scaler):
         send(scaler, ry=0.0, rx=0.05)
@@ -166,7 +168,7 @@ class TestTraction:
         send(scaler, ry=1.0, rx=-0.5)
         cmd = scaler.speed_pub.last
         assert cmd.linear.x == pytest.approx(0.0)
-        assert cmd.angular.z == pytest.approx(-0.5 * MAX_ANG)
+        assert cmd.angular.z == pytest.approx(0.5 * MAX_ANG)
 
     def test_publishes_one_command_per_remote_message(self, scaler):
         for _ in range(3):
