@@ -44,6 +44,7 @@ setup(
             'tof_obstacle_detector = reseq_ros2.tof_obstacle_detector:main',
             'joint_lift_controller = reseq_ros2.joint_lift_controller:main',
             'geotiff_shutdown_saver = reseq_ros2.geotiff_shutdown_saver:main',
+            'led_sim = reseq_ros2.led_sim:main',
         ],
     },
 )

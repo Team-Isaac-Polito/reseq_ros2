@@ -1,0 +1,20 @@
+# MOD1 LED HP board in Gazebo: spot light read by led_hp.xacro and the led_sim node.
+
+led_sim:
+  ros__parameters:
+    light_name: led_hp
+    # URDF only: link and pose (x y z roll pitch yaw) of the light
+    link: chassis1_link
+    pose: [0.17, 0.0, 0.03, 0.0, 0.2, 0.0]
+    # Gazebo intensity at brightness 255
+    max_intensity: 1.0
+    diffuse: [1.0, 0.95, 0.85, 1.0]
+    specular: [0.2, 0.2, 0.2, 1.0]
+    direction: [1.0, 0.0, 0.0]
+    range: 6.0
+    attenuation_constant: 0.2
+    attenuation_linear: 0.1
+    attenuation_quadratic: 0.02
+    spot_inner_angle: 0.6
+    spot_outer_angle: 1.0
+    spot_falloff: 1.0
