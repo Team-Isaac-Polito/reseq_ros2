@@ -38,6 +38,7 @@
   <!-- Cameras holder (RGBD + thermal) on the arm end-effector — Gazebo sim only -->
   <xacro:if value="$(arg sim_mode)">
     <xacro:include filename="$(find reseq_description)/description/sensors/gazebo/cameras_holder.xacro" />
+    <xacro:include filename="$(find reseq_description)/description/mk2/led_hp.xacro" />
   </xacro:if>
 
 </robot>
