@@ -63,6 +63,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     f3d \
     curl \
     unzip \
+    imagemagick \
     && rm -rf /var/lib/apt/lists/*
 
 RUN rosdep init || true
@@ -97,7 +98,7 @@ RUN /bin/bash -lc 'source /opt/ros/$ROS_DISTRO/setup.bash \
     && apt-get update \
     && rosdep update \
     && rosdep install -iy --from-paths /ros2_ws/src --ignore-src --rosdistro $ROS_DISTRO --skip-keys "$SKIP_KEYS" -t exec -t build \
-    && colcon build --packages-select reseq_interfaces reseq_description reseq_arm_mk2 reseq_ros2 reseq_sim is_geotiff is_map_tools is_nav_msgs 1_Flat_KRails 2_Sloped_KRails --event-handlers console_direct+'
+    && colcon build --packages-select reseq_interfaces reseq_description reseq_arm_mk2 reseq_ros2 reseq_sim is_geotiff is_geotiff_plugins is_map_tools is_nav_msgs 1_Flat_KRails 2_Sloped_KRails --event-handlers console_direct+'
 
 CMD ["/bin/bash", "-lc", "\
   source /opt/ros/$ROS_DISTRO/setup.bash; \
