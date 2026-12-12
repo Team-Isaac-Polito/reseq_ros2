@@ -14,7 +14,6 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, EmitEvent, RegisterEventHandler
 from launch.conditions import IfCondition
-from launch.event_handlers import OnShutdown
 from launch.events import matches_action
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import LifecycleNode, Node
@@ -158,6 +157,7 @@ def generate_launch_description():
                 'draw_background_checkerboard': True,
                 'draw_free_space_grid': True,
                 'use_map_topic': True,
+                'plugins': 'is_geotiff_plugins/TrajectoryMapWriter is_geotiff_plugins/MarkerMapWriter',
             }
         ],
         condition=IfCondition(
@@ -165,19 +165,22 @@ def generate_launch_description():
         ),
     )
 
-    # Register shutdown handler to trigger geotiff save on shutdown
-    shutdown_geotiff = RegisterEventHandler(
-        OnShutdown(
-            on_shutdown=[
-                Node(
-                    package='reseq_ros2',
-                    executable='geotiff_shutdown_saver',
-                    name='geotiff_shutdown_saver',
-                    output='screen',
-                    parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}],
-                )
-            ]
-        )
+    trajectory_publisher_node = Node(
+        package='reseq_ros2',
+        executable='trajectory_publisher',
+        name='trajectory_publisher',
+        output='screen',
+        parameters=[
+            {
+                'use_sim_time': LaunchConfiguration('use_sim_time'),
+                'map_frame': 'map',
+                'base_frame': 'base_link',
+                'trajectory_topic': '/trajectory',
+            }
+        ],
+        condition=IfCondition(
+            PythonExpression(["'", LaunchConfiguration('slam_mode'), "' == 'mapping'"])
+        ),
     )
 
     return LaunchDescription(
@@ -193,6 +196,6 @@ def generate_launch_description():
             map_republisher_node,
             ply_saver_node,
             geotiff_node,
-            shutdown_geotiff,
+            trajectory_publisher_node,
         ]
     )
