@@ -63,6 +63,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     f3d \
     curl \
     unzip \
+    imagemagick \
     && rm -rf /var/lib/apt/lists/*
 
 RUN rosdep init || true
