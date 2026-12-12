@@ -143,13 +143,15 @@ class FtlController(Node):
 
         # Hazmat Safety initialization
         self.distance_threshold = 0.15
-        
-        # Resolve path to Home directory for log storage
-        base_path = os.path.expanduser('~/hazmat_logs')
-        
-        # timestamp string for unique log file naming
-        timestamp_str = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-        self.csv_file_path = os.path.join(base_path, f'hazmat_log_{timestamp_str}.csv')
+
+        default_hazmat_log = os.path.join(
+            os.environ.get('RESEQ_MAPS_DIR', '/ros2_ws/maps'), 'hazmat_log.csv'
+        )
+        self.csv_file_path = (
+            self.declare_parameter('hazmat_log_path', default_hazmat_log)
+            .get_parameter_value()
+            .string_value
+        )
         self.approved_hazmats = []
         self.emergency_stop_active = False
         
