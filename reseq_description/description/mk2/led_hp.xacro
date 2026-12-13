@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-    <!-- MOD1 LED HP as a Gazebo spot light, off at startup; driven by led_sim -->
+    <!-- LED HP as a Gazebo spot light on the camera holder, off at startup; driven by led_sim -->
     <xacro:property name="led"
         value="${xacro.load_yaml('$(find reseq_description)/config/led_hp.yaml')['led_sim']['ros__parameters']}"/>
     <xacro:property name="v" value="${lambda l: ' '.join(str(x) for x in l)}"/>
