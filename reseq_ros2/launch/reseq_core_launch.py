@@ -6,6 +6,7 @@ from launch.actions import DeclareLaunchArgument, EmitEvent, OpaqueFunction
 from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+
 from reseq_ros2.utils.launch_utils import (
     config_path,
     default_filename,

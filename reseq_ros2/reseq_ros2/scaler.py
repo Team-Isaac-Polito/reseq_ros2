@@ -9,7 +9,7 @@ from typing import ClassVar
 import rclpy
 from geometry_msgs.msg import Twist, Vector3
 from rclpy.node import Client, Node
-from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Bool, Float64MultiArray
 from std_srvs.srv import SetBool, Trigger
 
@@ -53,6 +53,19 @@ class ButtonEnum(IntEnum):
 
 # Switch controlling the inter-module joint torque of each module
 TORQUE_SWITCHES: dict[int, ButtonEnum] = {2: ButtonEnum.S2, 3: ButtonEnum.S3}
+
+# Switch holding the desired autonomy state: down (True) = ON, up (False) = OFF
+AUTONOMY_SWITCH = ButtonEnum.S1
+
+# /autonomy/enabled is a state topic: the last value is latched for transient-local
+# subscribers and re-published periodically, so nodes (re)starting after the scaler
+# still receive the current autonomy state with any QoS.
+AUTONOMY_STATE_QOS = QoSProfile(
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+    history=HistoryPolicy.KEEP_LAST,
+    depth=1,
+)
 
 
 @dataclass
@@ -121,13 +134,8 @@ class Scaler(Node):
             inverted=False,
             action_type='led',
         ),
-        Handler(
-            name='Autonomy Enable/Disable',
-            button=ButtonEnum.BRED,
-            service='/autonomy/enable',
-            inverted=False,
-            action_type='autonomy',
-        ),
+        # BRED is reserved for future functionality and intentionally has no handler.
+        # Autonomy is driven by the S1 switch, see handle_autonomy_switch().
     ]
 
     qos = QoSProfile(
@@ -144,7 +152,7 @@ class Scaler(Node):
         self.autonomy_enabled = False
 
         self.r_linear_vel = (
-            self.declare_parameter('r_linear_vel', [-0.1600, -0.1600])
+            self.declare_parameter('r_linear_vel', [-0.1600, 0.1600])
             .get_parameter_value()
             .double_array_value
         )
@@ -215,21 +223,49 @@ class Scaler(Node):
         # Track beak toggle state
         self.beak_state = False
 
+        # Last S1 position seen (None = no /remote message received yet)
+        self.prev_autonomy_switch: bool | None = None
+
         self.speed_pub = self.create_publisher(Twist, '/cmd_vel_teleop', 10)
-        self.autonomy_pub = self.create_publisher(Bool, '/autonomy/enabled', 10)
+        self.autonomy_pub = self.create_publisher(Bool, '/autonomy/enabled', AUTONOMY_STATE_QOS)
 
         self.create_service(SetBool, '/autonomy/enable', self.handle_autonomy_enable)
+        autonomy_state_period = float(self.declare_parameter('autonomy_state_period', 1.0).value)
+        if autonomy_state_period > 0.0:
+            self.create_timer(autonomy_state_period, self.publish_autonomy_state)
 
         self.get_logger().info('Scaler node started')
+
+    def publish_autonomy_state(self):
+        self.autonomy_pub.publish(Bool(data=self.autonomy_enabled))
+
+    def set_autonomy(self, enabled: bool, source: str):
+        self.autonomy_enabled = bool(enabled)
+        self.publish_autonomy_state()
+        self.get_logger().info(
+            f'Autonomy {"enabled" if self.autonomy_enabled else "disabled"} via {source}'
+        )
 
     def handle_autonomy_enable(
         self, request: SetBool.Request, response: SetBool.Response
     ) -> SetBool.Response:
-        self.autonomy_enabled = request.data
-        self.autonomy_pub.publish(Bool(data=self.autonomy_enabled))
+        self.set_autonomy(request.data, 'service')
         response.success = True
         response.message = 'Autonomy enabled' if self.autonomy_enabled else 'Autonomy disabled'
         return response
+
+    def handle_autonomy_switch(self, buttons: list[bool]):
+        """Make the autonomy state follow the S1 switch position.
+
+        S1 holds the desired state (down/True = ON), so the first /remote message after a
+        (re)start always applies it, then every change of S1 is applied. A request made in
+        between through the /autonomy/enable service holds until S1 is moved again.
+        """
+        switch = bool(buttons[AUTONOMY_SWITCH])
+        if switch == self.prev_autonomy_switch:
+            return
+        self.prev_autonomy_switch = switch
+        self.set_autonomy(switch, f'{AUTONOMY_SWITCH.name} switch')
 
     def handle_buttons(self, buttons: list[bool]):
         buttons = list(buttons)
@@ -262,13 +298,6 @@ class Scaler(Node):
                     )
                     self.beak_pub.publish(Float64MultiArray(data=[float(beak_position)]))
                     self.get_logger().debug(f'Beak {"open" if self.beak_state else "close"}')
-            elif handler.action_type == 'autonomy':
-                if pressed:
-                    next_state = not self.autonomy_enabled
-                    handler.client.call_async(SetBool.Request(data=next_state))
-                    self.get_logger().debug(
-                        f'Autonomy {"enabled" if next_state else "disabled"} via button press'
-                    )
             else:
                 data = bool(handler.inverted) ^ bool(buttons[handler.button])
                 handler.client.call_async(SetBool.Request(data=data))
@@ -300,6 +329,16 @@ class Scaler(Node):
         self.prev_torque_switches = switches
 
     def remote_callback(self, data: Remote):
+        if len(data.buttons) < len(ButtonEnum):
+            # A malformed packet must not toggle anything nor move the robot
+            self.get_logger().warning(
+                f'Ignoring /remote message with {len(data.buttons)} buttons, '
+                f'expected {len(ButtonEnum)}',
+                throttle_duration_sec=1.0,
+            )
+            return
+
+        self.handle_autonomy_switch(data.buttons)
         self.handle_buttons(data.buttons)
 
         cmd_vel = Twist()

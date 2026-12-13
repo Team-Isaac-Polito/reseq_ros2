@@ -128,7 +128,9 @@ def generate_launch_description():
         ],
     )
 
-    servo_node_exec = "servo_node_main" if os.environ.get('ROS_DISTRO') == 'humble' else "servo_node"
+    servo_node_exec = (
+        'servo_node_main' if os.environ.get('ROS_DISTRO') == 'humble' else 'servo_node'
+    )
 
     # Define the servo node, passing ALL required configs
     servo_node = Node(

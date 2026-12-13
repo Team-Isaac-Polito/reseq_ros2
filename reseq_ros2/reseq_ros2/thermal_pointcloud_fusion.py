@@ -11,16 +11,14 @@ All geometric projections, coordinate transforms, and spatial clustering
 are vectorised with NumPy for high throughput on Jetson.
 """
 
-import math
 import traceback
-from typing import Dict, List
+from typing import List
 
 import cv2
 import numpy as np
 import rclpy
 import tf2_ros
 from cv_bridge import CvBridge
-from geometry_msgs.msg import Point
 from rclpy.duration import Duration
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -91,7 +89,7 @@ class ThermalPointcloudFusion(Node):
         self.declare_parameter('dedup_distance', 0.25)  # 25 cm deduplication threshold
         self.declare_parameter('min_persistence_hits', 3)  # Consecutive frames to confirm hotspot
         self.declare_parameter('stale_timeout_sec', 1.0)  # Remove hotspots not observed for 1s
-        self.declare_parameter('flip_horizontal', False)  
+        self.declare_parameter('flip_horizontal', False)
         self.declare_parameter('publish_heatmap', True)
         self.declare_parameter('tf_timeout_sec', 0.1)
 
@@ -224,9 +222,13 @@ class ThermalPointcloudFusion(Node):
                 else:
                     cv_img = raw16.astype(np.float32)
             elif msg.encoding in ('mono8', '8UC1'):
-                cv_img = self.bridge.imgmsg_to_cv2(msg, desired_encoding='mono8').astype(np.float32)
+                cv_img = self.bridge.imgmsg_to_cv2(msg, desired_encoding='mono8').astype(
+                    np.float32
+                )
             else:
-                cv_img = self.bridge.imgmsg_to_cv2(msg, desired_encoding='passthrough').astype(np.float32)
+                cv_img = self.bridge.imgmsg_to_cv2(msg, desired_encoding='passthrough').astype(
+                    np.float32
+                )
 
             # If values appear to be in Kelvin (> 150), convert to Celsius
             if cv_img.size > 0 and cv_img.mean() > 150.0:
@@ -307,7 +309,9 @@ class ThermalPointcloudFusion(Node):
         try:
             pts = pc2.read_points_numpy(pc_msg, field_names=['x', 'y', 'z'], skip_nans=True)
         except Exception:
-            raw = np.array(list(pc2.read_points(pc_msg, field_names=('x', 'y', 'z'), skip_nans=True)))
+            raw = np.array(
+                list(pc2.read_points(pc_msg, field_names=('x', 'y', 'z'), skip_nans=True))
+            )
             if raw.dtype.names:
                 pts = np.column_stack([raw[k] for k in ('x', 'y', 'z')]).astype(np.float32)
             else:
@@ -362,7 +366,9 @@ class ThermalPointcloudFusion(Node):
 
         # 7. Publish temperature-augmented PointCloud2 in 'map' (zero-copy numpy)
         # Include both 'temperature' and 'intensity' so RViz automatically colors it
-        fused_map = np.ascontiguousarray(np.column_stack([xyz_map, temps, temps]), dtype=np.float32)
+        fused_map = np.ascontiguousarray(
+            np.column_stack([xyz_map, temps, temps]), dtype=np.float32
+        )
         header_map = Header()
         header_map.stamp = stamp
         header_map.frame_id = self.target_frame
@@ -378,7 +384,9 @@ class ThermalPointcloudFusion(Node):
         self.pub_cloud.publish(cloud_map_msg)
 
         # 8. Optional: publish in camera frame as well (zero-copy numpy)
-        fused_cam = np.ascontiguousarray(np.column_stack([xyz_cam, temps, temps]), dtype=np.float32)
+        fused_cam = np.ascontiguousarray(
+            np.column_stack([xyz_cam, temps, temps]), dtype=np.float32
+        )
         header_cam = Header()
         header_cam.stamp = stamp
         header_cam.frame_id = self.camera_frame
@@ -430,7 +438,9 @@ class ThermalPointcloudFusion(Node):
 
         # DBSCAN clustering in 3D map frame
         if HAS_SKLEARN:
-            db = DBSCAN(eps=self.cluster_radius, min_samples=self.min_cluster_points).fit(hot_pts_map)
+            db = DBSCAN(eps=self.cluster_radius, min_samples=self.min_cluster_points).fit(
+                hot_pts_map
+            )
             labels = db.labels_
         else:
             labels = self._simple_dbscan(hot_pts_map, self.cluster_radius, self.min_cluster_points)
@@ -441,7 +451,7 @@ class ThermalPointcloudFusion(Node):
             return
 
         for lbl in unique_labels:
-            c_mask = (labels == lbl)
+            c_mask = labels == lbl
             c_pts = hot_pts_map[c_mask]
             c_temps = hot_temps[c_mask]
             c_cam = hot_pts_cam[c_mask]
@@ -458,7 +468,7 @@ class ThermalPointcloudFusion(Node):
                 dist = np.linalg.norm(th.pos - centroid)
                 if dist < self.dedup_distance:
                     # Update existing hotspot (running average on position)
-                    th.pos = 0.3* th.pos + 0.7 * centroid
+                    th.pos = 0.3 * th.pos + 0.7 * centroid
                     th.peak_temp = max(th.peak_temp, peak_temp)
                     th.last_seen = stamp
                     th.hit_count += 1
@@ -492,7 +502,15 @@ class ThermalPointcloudFusion(Node):
                     det_msg.name = f'HeatSource_{matched_th.id}_{matched_th.peak_temp:.1f}C'
                     det_msg.robot = 'reseq'
                     det_msg.mode = 'mapping'
-                    det_msg.confidence = float(min(1.0, max(0.5, (matched_th.peak_temp - self.temp_hotspot_threshold) / 20.0 + 0.5)))
+                    det_msg.confidence = float(
+                        min(
+                            1.0,
+                            max(
+                                0.5,
+                                (matched_th.peak_temp - self.temp_hotspot_threshold) / 20.0 + 0.5,
+                            ),
+                        )
+                    )
                     det_msg.xmin = u_min
                     det_msg.ymin = v_min
                     det_msg.width = max(1, u_max - u_min)
@@ -553,7 +571,9 @@ class ThermalPointcloudFusion(Node):
                     sphere.scale.z = 0.25
 
                     # Temperature-based color: orange to red
-                    temp_ratio = min(1.0, max(0.0, (th.peak_temp - self.temp_hotspot_threshold) / 30.0))
+                    temp_ratio = min(
+                        1.0, max(0.0, (th.peak_temp - self.temp_hotspot_threshold) / 30.0)
+                    )
                     sphere.color = ColorRGBA(r=1.0, g=float(1.0 - temp_ratio * 0.7), b=0.0, a=0.85)
                     marker_array.markers.append(sphere)
 
@@ -615,8 +635,13 @@ class ThermalPointcloudFusion(Node):
     # ── quaternion → 4×4 homogeneous matrix ─────────────────────────
     @staticmethod
     def _quat_to_matrix(
-        qx: float, qy: float, qz: float, qw: float,
-        tx: float, ty: float, tz: float,
+        qx: float,
+        qy: float,
+        qz: float,
+        qw: float,
+        tx: float,
+        ty: float,
+        tz: float,
     ) -> np.ndarray:
         """Convert quaternion + translation to a 4×4 transform matrix."""
         x2 = qx + qx
@@ -651,6 +676,7 @@ class ThermalPointcloudFusion(Node):
     def _simple_dbscan(pts: np.ndarray, eps: float, min_samples: int) -> np.ndarray:
         """Pure NumPy/Python BFS DBSCAN fallback with bounded deque."""
         from collections import deque
+
         n = len(pts)
         labels = np.full(n, -1, dtype=int)
         cluster_id = 0

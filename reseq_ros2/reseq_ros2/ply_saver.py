@@ -14,7 +14,6 @@ with pointcloud.enable:=true also uses RELIABLE, so this works on both platforms
 """
 
 from pathlib import Path
-from std_msgs.msg import Header
 
 import numpy as np
 import rclpy
@@ -27,8 +26,8 @@ from rclpy.qos import (
     QoSProfile,
     QoSReliabilityPolicy,
 )
-from sensor_msgs.msg import LaserScan, PointCloud2
-from sensor_msgs.msg import PointField
+from sensor_msgs.msg import LaserScan, PointCloud2, PointField
+from std_msgs.msg import Header
 
 
 def _parse_xyz_rgb(msg: PointCloud2):
@@ -93,7 +92,9 @@ def _temp_to_rgb(temp: float) -> tuple[int, int, int]:
     return r, g, b
 
 
-def _write_ply_rgb(path: Path, pts: np.ndarray, colors: np.ndarray, temps: np.ndarray | None = None) -> int:
+def _write_ply_rgb(
+    path: Path, pts: np.ndarray, colors: np.ndarray, temps: np.ndarray | None = None
+) -> int:
     """Write ASCII PLY with XYZ + RGB + optional Temperature. Returns vertex count."""
     path.parent.mkdir(parents=True, exist_ok=True)
     n = len(pts)
@@ -133,7 +134,9 @@ class PlySaver(Node):
         self.declare_parameter('map_timeout_sec', 30.0)
 
         self._pc_topic = self.get_parameter('pointcloud_topic').get_parameter_value().string_value
-        self._thermal_topic = self.get_parameter('thermal_points_topic').get_parameter_value().string_value
+        self._thermal_topic = (
+            self.get_parameter('thermal_points_topic').get_parameter_value().string_value
+        )
         save_dir = Path(self.get_parameter('save_path').get_parameter_value().string_value)
         interval = self.get_parameter('save_interval').get_parameter_value().double_value
         publish_interval = (
@@ -160,7 +163,9 @@ class PlySaver(Node):
 
         # Wait for map frame to exist before processing
         self._wait_for_map = self.get_parameter('wait_for_map').get_parameter_value().bool_value
-        self._map_timeout_sec = self.get_parameter('map_timeout_sec').get_parameter_value().double_value
+        self._map_timeout_sec = (
+            self.get_parameter('map_timeout_sec').get_parameter_value().double_value
+        )
         self._map_frame_exists = False
         self._map_wait_timer = None
 
@@ -257,12 +262,22 @@ class PlySaver(Node):
             if 'temperature' not in field_names:
                 return
 
-            pts_temp = pc2.read_points_numpy(msg, field_names=['x', 'y', 'z', 'temperature'], skip_nans=True)
+            pts_temp = pc2.read_points_numpy(
+                msg, field_names=['x', 'y', 'z', 'temperature'], skip_nans=True
+            )
         except Exception:
             try:
-                raw = np.array(list(pc2.read_points(msg, field_names=('x', 'y', 'z', 'temperature'), skip_nans=True)))
+                raw = np.array(
+                    list(
+                        pc2.read_points(
+                            msg, field_names=('x', 'y', 'z', 'temperature'), skip_nans=True
+                        )
+                    )
+                )
                 if raw.dtype.names:
-                    pts_temp = np.column_stack([raw[k] for k in ('x', 'y', 'z', 'temperature')]).astype(np.float32)
+                    pts_temp = np.column_stack(
+                        [raw[k] for k in ('x', 'y', 'z', 'temperature')]
+                    ).astype(np.float32)
                 else:
                     pts_temp = raw.astype(np.float32)
             except Exception as e:
