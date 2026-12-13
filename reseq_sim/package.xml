@@ -9,6 +9,16 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <!-- Gazebo Harmonic, for the plugins -->
+  <depend condition="$ROS_DISTRO == humble">gz-sim8</depend>
+  <depend condition="$ROS_DISTRO == humble">gz-plugin2</depend>
+  <depend condition="$ROS_DISTRO == humble">gz-transport13</depend>
+  <depend condition="$ROS_DISTRO == humble">gz-msgs10</depend>
+  <depend condition="$ROS_DISTRO != humble">gz_sim_vendor</depend>
+  <depend condition="$ROS_DISTRO != humble">gz_plugin_vendor</depend>
+  <depend condition="$ROS_DISTRO != humble">gz_transport_vendor</depend>
+  <depend condition="$ROS_DISTRO != humble">gz_msgs_vendor</depend>
+
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
 

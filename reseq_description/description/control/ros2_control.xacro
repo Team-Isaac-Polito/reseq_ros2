@@ -18,12 +18,24 @@
 
     </ros2_control>
 
+    <!-- One <joint> per pitch joint -->
+    <xacro:macro name="pitch_torque_switch_joints" params="module n_modules">
+        <xacro:if value="${module &lt;= n_modules}">
+            <joint>mod${module}__pitch_joint</joint>
+            <xacro:pitch_torque_switch_joints module="${module + 1}" n_modules="${n_modules}" />
+        </xacro:if>
+    </xacro:macro>
+
     <xacro:if value="$(arg sim_mode)">
         <gazebo>
             <plugin name="gz_ros2_control::GazeboSimROS2ControlPlugin" filename="libgz_ros2_control-system.so">
                 <parameters>$(find reseq_description)/config/temp/reseq_controllers.yaml</parameters>
                 <hold_joints>true</hold_joints>
                 <position_proportional_gain>0.1</position_proportional_gain>
+            </plugin>
+            <!-- S2/S3: pitch joints passive while torque is off -->
+            <plugin name="reseq_sim::JointTorqueSwitch" filename="reseq_joint_torque_switch">
+                <xacro:pitch_torque_switch_joints module="2" n_modules="${NumModules}" />
             </plugin>
         </gazebo>
     </xacro:if>

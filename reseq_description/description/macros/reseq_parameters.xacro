@@ -56,7 +56,8 @@
   <xacro:property name="YawVelocity" value="${XM540Velocity}"/>
   <xacro:property name="YawTorque" value="${XM540Torque}"/>
   <xacro:property name="PitchVelocity" value="${XM540Velocity}"/>
-  <xacro:property name="PitchTorque" value="${XM540Torque}"/>
+  <!-- Sim only, provisional: XM540Torque alone cannot lift module 1 + arm in Gazebo -->
+  <xacro:property name="PitchTorque" value="${40.0 if '$(arg sim_mode)' == 'true' else XM540Torque}"/>
   <xacro:property name="RollVelocity" value="${XL430Velocity}"/>
   <xacro:property name="RollTorque" value="${XL430Torque}"/>
 

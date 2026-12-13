@@ -33,6 +33,10 @@
             <state_interface name="position" />
             <command_interface name="position" />
             <state_interface name="velocity" />
+            <!-- Sim: joint torque in /joint_states -->
+            <xacro:if value="$(arg sim_mode)">
+                <state_interface name="effort" />
+            </xacro:if>
         </joint>
         <joint name="mod${id}__yaw_joint">
             <xacro:unless value="$(arg passive_yaw)">

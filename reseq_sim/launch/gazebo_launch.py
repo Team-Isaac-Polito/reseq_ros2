@@ -2,7 +2,7 @@ import os
 import tempfile
 
 import yaml
-from ament_index_python.packages import get_package_share_directory
+from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -21,6 +21,14 @@ def launch_setup(context, *args, **kwargs):
     if gz_sensors_lib not in existing:
         os.environ['GZ_SENSORS_PLUGIN_PATH'] = (
             gz_sensors_lib + ':' + existing if existing else gz_sensors_lib
+        )
+
+    # Gazebo plugins built by this package
+    plugin_lib = os.path.join(get_package_prefix(package_name), 'lib')
+    existing = os.environ.get('GZ_SIM_SYSTEM_PLUGIN_PATH', '')
+    if plugin_lib not in existing.split(':'):
+        os.environ['GZ_SIM_SYSTEM_PLUGIN_PATH'] = (
+            plugin_lib + ':' + existing if existing else plugin_lib
         )
 
     ###################################
@@ -76,9 +84,10 @@ def launch_setup(context, *args, **kwargs):
     with open(base_bridge_path) as f:
         bridge_config = yaml.safe_load(f)
 
+    num_modules = int(LaunchConfiguration('num_modules').perform(context))
+
     # Track surface speeds from track_relay to the TrackController of each track
     if LaunchConfiguration('sim_tracks').perform(context) == 'true':
-        num_modules = int(LaunchConfiguration('num_modules').perform(context))
         for module in range(1, num_modules + 1):
             for side in ('left', 'right'):
                 topic = f'/model/reseq/link/{side}_track_{module}_link/track_cmd_vel'
@@ -91,6 +100,19 @@ def launch_setup(context, *args, **kwargs):
                         'direction': 'ROS_TO_GZ',
                     }
                 )
+
+    # S2/S3 torque switches (pitch_joint_sim -> JointTorqueSwitch)
+    for module in range(2, num_modules + 1):
+        topic = f'/model/reseq/joint/mod{module}__pitch_joint/torque_enable'
+        bridge_config.append(
+            {
+                'ros_topic_name': topic,
+                'gz_topic_name': topic,
+                'ros_type_name': 'std_msgs/msg/Bool',
+                'gz_type_name': 'gz.msgs.Boolean',
+                'direction': 'ROS_TO_GZ',
+            }
+        )
 
     # Write merged config to a temp file so the bridge node can read it
     tmp = tempfile.NamedTemporaryFile(

@@ -33,6 +33,7 @@ setup(
             'cmd_vel_mux = reseq_ros2.cmd_vel_mux:main',
             'scaler = reseq_ros2.scaler:main',
             'rcemu = reseq_ros2.rcemu:main',
+            'pitch_teleop = reseq_ros2.pitch_teleop:main',
             'detector = reseq_ros2.detector:main',
             'pivot_controller = reseq_ros2.pivot_controller:main',
             'thermal_node = reseq_ros2.thermal_node:main',
@@ -45,6 +46,7 @@ setup(
             'joint_lift_controller = reseq_ros2.joint_lift_controller:main',
             'geotiff_shutdown_saver = reseq_ros2.geotiff_shutdown_saver:main',
             'track_relay = reseq_ros2.track_relay:main',
+            'pitch_joint_sim = reseq_ros2.pitch_joint_sim:main',
         ],
     },
 )

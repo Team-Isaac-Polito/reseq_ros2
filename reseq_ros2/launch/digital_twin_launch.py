@@ -203,6 +203,17 @@ def launch_setup(context, *args, **kwargs):
     if launch_pitch_controllers:
         for i in range(num_modules - 1):
             body_spawners.append(_spawner(f'pitch_controller{i + 2}', external_log_level))
+        if sim_mode == 'true':
+            # S2/S3 torque switches
+            launch_config.append(
+                Node(
+                    package='reseq_ros2',
+                    executable='pitch_joint_sim',
+                    name='pitch_joint_sim',
+                    parameters=[{'use_sim_time': True, 'num_modules': num_modules}],
+                    output='screen',
+                )
+            )
 
     arm_velocity_spawner = None
     beak_spawner = None
