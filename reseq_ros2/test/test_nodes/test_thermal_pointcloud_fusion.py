@@ -1,7 +1,8 @@
 """Unit tests for thermal pointcloud fusion, temperature conversion, and PLY export."""
 
-from pathlib import Path
 import tempfile
+from pathlib import Path
+
 import numpy as np
 
 from reseq_ros2.ply_saver import _write_ply_rgb
@@ -65,9 +66,7 @@ def test_simple_dbscan_clustering():
 def test_hotspot_deduplication():
     """Verify tracked hotspot running average position and peak temperature tracking."""
     # Initial hotspot at [2.0, 3.0, 0.5] with 35.0 °C
-    th = TrackedHotspot(
-        hotspot_id=1, pos=np.array([2.0, 3.0, 0.5]), peak_temp=35.0, stamp=None
-    )
+    th = TrackedHotspot(hotspot_id=1, pos=np.array([2.0, 3.0, 0.5]), peak_temp=35.0, stamp=None)
 
     # Second observation slightly shifted at [2.1, 3.05, 0.5] with higher temp 45.0 °C
     new_obs = np.array([2.1, 3.05, 0.5])
@@ -85,9 +84,7 @@ def test_hotspot_deduplication():
 
 def test_hotspot_persistence():
     """Verify that hotspots require multiple hits to reach persistence threshold."""
-    th = TrackedHotspot(
-        hotspot_id=1, pos=np.array([2.0, 3.0, 0.5]), peak_temp=35.0, stamp=None
-    )
+    th = TrackedHotspot(hotspot_id=1, pos=np.array([2.0, 3.0, 0.5]), peak_temp=35.0, stamp=None)
     assert th.hit_count == 1
     assert th.detection_sent is False
 
