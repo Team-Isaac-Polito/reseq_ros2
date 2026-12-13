@@ -6,6 +6,7 @@ cd "${SCRIPT_DIR}"
 
 ENV_FILE="${SCRIPT_DIR}/.env"
 CONTAINER_NAME="reseq"
+LOCK_FILE="${SCRIPT_DIR}/.reseq.lock"
 
 usage() {
     cat <<EOF
@@ -25,10 +26,30 @@ Management commands:
   stop           Stop the running reseq container gracefully
   restart        Restart the running reseq container
   status         Show persisted mode configuration and container status
+  health         Report STARTING, READY or FAILED (exit 0/1/2)
   logs           Follow container logs
   shell          Open an interactive bash shell in the running container
   help, -h       Show this help message
+
+Concurrent management commands are serialized with flock. A production update
+also takes an exclusive workspace lock, so a container cannot start against a
+workspace that is being rebuilt.
+
+Launch arguments can be overridden from .env, for example:
+  RESEQ_PASSIVE_YAW=true
 EOF
+}
+
+acquire_lock() {
+    if ! command -v flock >/dev/null 2>&1; then
+        echo "[reseq] WARNING: flock is unavailable; concurrent management commands are not protected." >&2
+        return 0
+    fi
+    exec 9>"${LOCK_FILE}"
+    if ! flock -n 9; then
+        echo "[reseq] ERROR: Another management command is already running (lock: ${LOCK_FILE})." >&2
+        exit 75
+    fi
 }
 
 set_env_var() {
@@ -60,8 +81,18 @@ running_service() {
     docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "${CONTAINER_NAME}" 2>/dev/null || true
 }
 
+active_profile() {
+    local service
+    service=$(running_service)
+    if [ -n "${service}" ] && [ "${service}" != "reseq" ]; then
+        echo "${service#reseq-}"
+    else
+        get_env_var "COMPOSE_PROFILES" "dev"
+    fi
+}
+
 stop_all() {
-    docker compose --profile dev --profile prod down
+    docker compose --profile "$(active_profile)" down
 }
 
 start_mode() {
@@ -100,6 +131,10 @@ prod_update() {
     local update_rc=0
     docker compose --profile prod-update run --rm reseq-prod-update || update_rc=$?
 
+    if [ "${update_rc}" -eq 42 ]; then
+        echo "[reseq] The image must be rebuilt for the new dependencies: ./reseq.sh build" >&2
+    fi
+
     if [ "${was_prod_running}" = "true" ]; then
         echo "[reseq] Restarting production container..."
         docker compose --profile prod up -d
@@ -108,10 +143,61 @@ prod_update() {
     return "${update_rc}"
 }
 
+health() {
+    if ! docker inspect "${CONTAINER_NAME}" >/dev/null 2>&1; then
+        echo "reseq health: FAILED (container '${CONTAINER_NAME}' does not exist)"
+        return 2
+    fi
+
+    local status restarts exit_code health_rc
+    status=$(docker inspect -f '{{.State.Status}}' "${CONTAINER_NAME}" 2>/dev/null || echo "unknown")
+    restarts=$(docker inspect -f '{{.RestartCount}}' "${CONTAINER_NAME}" 2>/dev/null || echo "0")
+
+    case "${status}" in
+        running)
+            set +e
+            docker exec "${CONTAINER_NAME}" /health_check.sh
+            health_rc=$?
+            set -e
+            if [ "${health_rc}" -eq 126 ] || [ "${health_rc}" -eq 127 ]; then
+                echo "reseq health: FAILED (health check is missing from the image; run ./reseq.sh build)"
+                return 2
+            fi
+            return "${health_rc}"
+            ;;
+        restarting)
+            if [ "${restarts:-0}" -gt 3 ]; then
+                echo "reseq health: FAILED (container is crash-looping; restart count ${restarts})"
+                return 2
+            fi
+            echo "reseq health: STARTING (container is restarting; restart count ${restarts})"
+            return 1
+            ;;
+        created|paused)
+            echo "reseq health: STARTING (container is ${status})"
+            return 1
+            ;;
+        exited|dead)
+            exit_code=$(docker inspect -f '{{.State.ExitCode}}' "${CONTAINER_NAME}" 2>/dev/null || echo "unknown")
+            echo "reseq health: FAILED (container is ${status}; exit code ${exit_code})"
+            return 2
+            ;;
+        *)
+            echo "reseq health: FAILED (unexpected container status '${status}')"
+            return 2
+            ;;
+    esac
+}
+
 if [ "$#" -lt 1 ]; then
     usage
     exit 1
 fi
+
+case "$1" in
+    health|status|logs|shell|help|-h|--help) ;;
+    *) acquire_lock ;;
+esac
 
 case "$1" in
     dev|prod)
@@ -163,10 +249,13 @@ case "$1" in
         env_name=$(get_env_var "COMPOSE_PROFILES" "unset")
         mode_name=$(get_env_var "RESEQ_MODE" "unset")
         echo "Configured (.env): COMPOSE_PROFILES=${env_name}, RESEQ_MODE=${mode_name}"
-        docker compose --profile dev --profile prod ps
+        docker compose --profile "$(active_profile)" ps
+        ;;
+    health)
+        health
         ;;
     logs)
-        docker compose --profile dev --profile prod logs -f
+        docker compose --profile "$(active_profile)" logs -f
         ;;
     shell)
         docker exec -it "${CONTAINER_NAME}" bash

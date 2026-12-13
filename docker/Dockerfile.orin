@@ -8,7 +8,7 @@
 # Build stages:
 # - nvidia-realsense: Jetson, CUDA, ROS and librealsense base
 # - reseq-base: RESE.Q runtime extras plus optional debug tooling
-# - reseq: workspace checkout, rosdep resolution and colcon build
+# - reseq: workspace copy from the build context, rosdep resolution and colcon build
 
 # --- See https://github.com/NVIDIA-ISAAC-ROS/isaac_ros_common/blob/release-3.1/docker/Dockerfile.aarch64 for the source of the code
 # (ends in line 270)
@@ -450,16 +450,19 @@ RUN pip install --no-cache-dir \
 # Final stage: build reseq_ros2
 FROM reseq-base AS reseq
 
-RUN mkdir -p /ros2_ws
+RUN mkdir -p /ros2_ws /ros2_ws/backups /ros2_ws/.locks /ros2_ws/log
 WORKDIR /ros2_ws
 
-RUN apt-get update && \
-    git clone --recursive https://github.com/Team-Isaac-Polito/reseq_ros2.git src && \
-    source /ros_entrypoint.sh && \
+# Copy the checked-out workspace from the build context. Keeping .git in the
+# image lets the production updater fetch origin/main and restore pinned
+# submodules inside the persistent production src volume.
+COPY . /ros2_ws/src/
+
+RUN source /ros_entrypoint.sh && \
     rosdep install -i --from-path src --rosdistro $ROS_DISTRO \
       --skip-keys="librealsense2 realsense2_camera gz_ros2_control ros_gz" \
       -y -t exec -t build && \
-    colcon build && \
+    colcon build --event-handlers=console_direct+ && \
     sed -i "\$i ros_source_env /ros2_ws/install/setup.bash \n" /ros_entrypoint.sh && \
     sed -i "\$i source /ros_entrypoint.sh \n" /root/.bashrc && \
     rm -rf /var/lib/apt/lists/*
@@ -467,7 +470,8 @@ RUN apt-get update && \
 COPY docker/utils/deployment/changed_packages.py /usr/local/bin/changed_packages.py
 COPY docker/utils/deployment/reseq_entrypoint.sh /reseq_entrypoint.sh
 COPY docker/utils/deployment/prod_update.sh /prod_update.sh
-RUN chmod +x /usr/local/bin/changed_packages.py /reseq_entrypoint.sh /prod_update.sh
+COPY docker/utils/deployment/health_check.sh /health_check.sh
+RUN chmod +x /usr/local/bin/changed_packages.py /reseq_entrypoint.sh /prod_update.sh /health_check.sh
 
 ENTRYPOINT ["/reseq_entrypoint.sh"]
 CMD []

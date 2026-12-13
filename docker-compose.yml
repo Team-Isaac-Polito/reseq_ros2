@@ -1,3 +1,33 @@
+x-reseq-launch-env: &reseq-launch-env
+  RESEQ_VERSION: "${RESEQ_VERSION:-}"
+  RESEQ_CONFIG_FILE: "${RESEQ_CONFIG_FILE:-}"
+  RESEQ_ARM: "${RESEQ_ARM:-}"
+  RESEQ_SENSORS: "${RESEQ_SENSORS:-}"
+  RESEQ_CV: "${RESEQ_CV:-}"
+  RESEQ_CV_MODE: "${RESEQ_CV_MODE:-}"
+  RESEQ_D_TWIN: "${RESEQ_D_TWIN:-}"
+  RESEQ_SLAM: "${RESEQ_SLAM:-}"
+  RESEQ_SLAM_MODE: "${RESEQ_SLAM_MODE:-}"
+  RESEQ_AUTONOMY: "${RESEQ_AUTONOMY:-}"
+  RESEQ_MAP_FILE: "${RESEQ_MAP_FILE:-}"
+  RESEQ_SPAWN_X: "${RESEQ_SPAWN_X:-}"
+  RESEQ_SPAWN_Y: "${RESEQ_SPAWN_Y:-}"
+  RESEQ_LOG_LEVEL: "${RESEQ_LOG_LEVEL:-}"
+  RESEQ_EXTERNAL_LOG_LEVEL: "${RESEQ_EXTERNAL_LOG_LEVEL:-}"
+  RESEQ_APP: "${RESEQ_APP:-}"
+  RESEQ_USE_SIM_TIME: "${RESEQ_USE_SIM_TIME:-}"
+  RESEQ_SIM_MODE: "${RESEQ_SIM_MODE:-}"
+  RESEQ_ARM_MAX_CARTESIAN_VEL: "${RESEQ_ARM_MAX_CARTESIAN_VEL:-}"
+  RESEQ_ARM_MAX_ANGULAR_VEL: "${RESEQ_ARM_MAX_ANGULAR_VEL:-}"
+  RESEQ_ARM_MAX_JOINT_VEL: "${RESEQ_ARM_MAX_JOINT_VEL:-}"
+  RESEQ_ARM_ROBOT_FORWARD_RPY: "${RESEQ_ARM_ROBOT_FORWARD_RPY:-}"
+  RESEQ_USE_MOVEIT: "${RESEQ_USE_MOVEIT:-}"
+  RESEQ_LAUNCH_YAW_CONTROLLERS: "${RESEQ_LAUNCH_YAW_CONTROLLERS:-}"
+  RESEQ_LAUNCH_PITCH_CONTROLLERS: "${RESEQ_LAUNCH_PITCH_CONTROLLERS:-}"
+  RESEQ_PASSIVE_YAW: "${RESEQ_PASSIVE_YAW:-}"
+  RESEQ_NO_BODY_CONTROLLERS: "${RESEQ_NO_BODY_CONTROLLERS:-}"
+  RESEQ_NO_ARM_CONTROLLERS: "${RESEQ_NO_ARM_CONTROLLERS:-}"
+
 x-reseq-common: &reseq-common
   build:
     context: .
@@ -18,19 +48,28 @@ x-reseq-common: &reseq-common
   tty: true
   restart: "${RESEQ_RESTART_POLICY:-on-failure}"
   entrypoint: /reseq_entrypoint.sh
+  healthcheck:
+    test: ["CMD", "/health_check.sh"]
+    interval: 15s
+    timeout: 15s
+    start_period: 180s
+    retries: 3
 
 services:
   reseq-dev:
     <<: *reseq-common
     profiles: ["dev"]
     environment:
-      - RESEQ_ENV=dev
-      - RESEQ_MODE=${RESEQ_MODE:-core}
+      <<: *reseq-launch-env
+      RESEQ_ENV: dev
+      RESEQ_MODE: ${RESEQ_MODE:-core}
+      RESEQ_HEALTH_TIMEOUT: ${RESEQ_HEALTH_TIMEOUT:-120}
     volumes:
       - .:/ros2_ws/src
       - reseq_dev_build:/ros2_ws/build
       - reseq_dev_install:/ros2_ws/install
       - reseq_dev_log:/ros2_ws/log
+      - reseq_locks:/ros2_ws/.locks
       - ../output:/output
       - /home/isaac/maps:/ros2_ws/maps
       - /lib/modules:/lib/modules:ro
@@ -40,13 +79,17 @@ services:
     <<: *reseq-common
     profiles: ["prod"]
     environment:
-      - RESEQ_ENV=prod
-      - RESEQ_MODE=${RESEQ_MODE:-core}
+      <<: *reseq-launch-env
+      RESEQ_ENV: prod
+      RESEQ_MODE: ${RESEQ_MODE:-core}
+      RESEQ_HEALTH_TIMEOUT: ${RESEQ_HEALTH_TIMEOUT:-120}
     volumes:
       - reseq_prod_src:/ros2_ws/src
       - reseq_prod_build:/ros2_ws/build
       - reseq_prod_install:/ros2_ws/install
       - reseq_prod_log:/ros2_ws/log
+      - reseq_locks:/ros2_ws/.locks
+      - reseq_prod_backups:/ros2_ws/backups
       - ../output:/output
       - /home/isaac/maps:/ros2_ws/maps
       - /lib/modules:/lib/modules:ro
@@ -59,12 +102,15 @@ services:
     restart: "no"
     environment:
       - FORCE_REBUILD=${FORCE_REBUILD:-false}
+      - RESEQ_BACKUP_RETAIN=${RESEQ_BACKUP_RETAIN:-3}
     entrypoint: /prod_update.sh
     volumes:
       - reseq_prod_src:/ros2_ws/src
       - reseq_prod_build:/ros2_ws/build
       - reseq_prod_install:/ros2_ws/install
       - reseq_prod_log:/ros2_ws/log
+      - reseq_locks:/ros2_ws/.locks
+      - reseq_prod_backups:/ros2_ws/backups
 
 volumes:
   reseq_dev_build:
@@ -74,3 +120,5 @@ volumes:
   reseq_prod_build:
   reseq_prod_install:
   reseq_prod_log:
+  reseq_prod_backups:
+  reseq_locks:

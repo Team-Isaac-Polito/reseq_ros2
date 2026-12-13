@@ -1,0 +1,12 @@
+# Keep .git in the build context: the production updater needs it to fetch
+# origin/main and restore pinned submodules inside the container.
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+build/
+install/
+log/
+output/
+.reseq.lock

@@ -132,6 +132,7 @@ All four commands persist the selected mode in `.env` and start the container in
 ./reseq.sh stop          # Gracefully stop the container (SIGTERM -> ROS 2 shutdown)
 ./reseq.sh restart       # Restart the container
 ./reseq.sh status        # Show persisted configuration and container status
+./reseq.sh health        # Report STARTING (exit 1), READY (exit 0) or FAILED (exit 2)
 ./reseq.sh logs          # Follow container logs
 ./reseq.sh shell         # Open an interactive bash shell inside the running container
 ```
@@ -141,6 +142,53 @@ You can also run `docker compose up -d` directly once `.env` is configured (see 
 ```bash
 COMPOSE_PROFILES=prod RESEQ_MODE=full docker compose up -d
 ```
+
+The image is built from the current checkout (`COPY . /ros2_ws/src/` in [docker/Dockerfile.orin](docker/Dockerfile.orin)), not by cloning inside the build. The `.git` directory is kept in the image so the production update can still fetch `origin/main` and restore pinned submodules in the persistent `reseq_prod_src` volume. On the first production start, Docker seeds the empty named volumes from that image content.
+
+### Health & Readiness
+
+`./reseq.sh health` asks the running container's `controller_manager` and reports one of:
+
+- **STARTING** (exit 1): the container is running but `ros2_control` or expected controllers are still converging. The state becomes FAILED after `RESEQ_HEALTH_TIMEOUT` (default 120 s).
+- **READY** (exit 0): the hardware component is active and all controllers expected from the selected robot configuration are active.
+- **FAILED** (exit 2): the container exited, is crash-looping, a controller/hardware component is in `error`/`finalized`, or the readiness timeout elapsed.
+
+The same check is exposed as the container healthcheck.
+
+### Production Backups & Rollback
+
+Before touching `src`, `build` or `install`, `prod update` writes a snapshot (source commit, package list, build and install trees) to the persistent `reseq_prod_backups` volume. After a successful update the snapshot is kept as a verified backup and older snapshots are pruned (`RESEQ_BACKUP_RETAIN`, default 3).
+
+If an update fails, the previous deployment is restored and verified by sourcing the restored workspace and resolving `reseq_ros2`. If the updater is killed during compilation, the next `prod update` detects the incomplete snapshot and restores it before doing anything else. Recovery is only marked complete after the restored workspace passes the same verification.
+
+### Concurrent Operation Locking
+
+`./reseq.sh` serializes management commands with `flock` on the host. Inside the containers, the entrypoint holds a shared lock on a volume shared with the updater, and `prod update` takes an exclusive lock. Starting or restarting the robot while an update is modifying `src`, `build` or `install` therefore fails with a clear message instead of racing the updater.
+
+### Incremental Builds & Image Rebuilds
+
+The dev entrypoint and production updater detect modified/added/deleted/renamed files, new packages, removed or renamed packages, and `package.xml` dependency changes. Removed/renamed packages also have their stale `build/<pkg>` and `install/<pkg>` artifacts deleted.
+
+Code, launch, configuration and package-source changes can be applied with `./reseq.sh prod update`. An **image rebuild is required** when:
+
+- `docker/Dockerfile.orin` or its base image changes,
+- `docker-compose.yml` or the deployment scripts change (they are baked into the image),
+- new system/ROS dependencies are introduced that are not already installed in the runtime image.
+
+The updater checks changed dependencies with `rosdep check`. If they are already satisfied it continues incrementally; otherwise it aborts with exit code 42, rolls back, and asks you to run `./reseq.sh build` followed by `./reseq.sh prod update`. Dependencies are never installed only inside the temporary updater container, because that would not make them available at runtime.
+
+### Launch Parameter Overrides
+
+`reseq_launch.py` arguments can be overridden from `.env` without editing scripts or rebuilding the image. Use `RESEQ_<UPPER_CASE_ARGUMENT>=<value>`, for example:
+
+```bash
+RESEQ_PASSIVE_YAW=true
+RESEQ_ARM=false
+RESEQ_MAP_FILE=/ros2_ws/maps/map.yaml
+RESEQ_ARM_MAX_CARTESIAN_VEL=0.5
+```
+
+The entrypoint converts these to `passive_yaw:=true`, `arm:=false`, and so on. Empty values keep the launch-file defaults; `core`/`full` still provide their usual base values. Supported names are the arguments declared by [reseq_launch.py](reseq_ros2/launch/reseq_launch.py) (for example `arm`, `sensors`, `cv`, `cv_mode`, `slam`, `slam_mode`, `map_file`, `passive_yaw`, `use_moveit`, `launch_yaw_controllers`, `launch_pitch_controllers`).
 
 ---
 

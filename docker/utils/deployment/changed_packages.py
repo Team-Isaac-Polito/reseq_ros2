@@ -5,11 +5,14 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import shutil
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 IGNORED_DIRS = {'.git', '__pycache__', '.vscode', 'build', 'install', 'log'}
+PACKAGE_NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]*$')
 DEPENDENCY_TAGS = {
     'depend',
     'build_depend',
@@ -116,6 +119,43 @@ def scan_workspace(src_root: Path) -> dict:
     return {'packages': packages, 'files': files_map}
 
 
+def list_package_names(src_root: Path) -> list[str]:
+    """Return the sorted names of all packages currently under src_root."""
+    return sorted(scan_workspace(src_root)['packages'].keys())
+
+
+def clean_artifacts(ws_root: Path, package_names: list[str]) -> list[str]:
+    """Remove build/install artifacts belonging to removed or renamed packages.
+
+    These directories are not owned by colcon's incremental build graph, so
+    leaving them behind makes a deleted package keep appearing in the
+    workspace and can hide stale executables and libraries.
+    """
+    removed: list[str] = []
+    for package_name in sorted(set(package_names)):
+        if not PACKAGE_NAME_RE.match(package_name):
+            raise ValueError(f'Invalid ROS package name: {package_name!r}')
+        for artifact_root in ('build', 'install'):
+            artifact = ws_root / artifact_root / package_name
+            if artifact.is_symlink() or artifact.is_file():
+                artifact.unlink()
+                removed.append(artifact.as_posix())
+            elif artifact.is_dir():
+                shutil.rmtree(artifact)
+                removed.append(artifact.as_posix())
+    return removed
+
+
+def _load_removed_manifest(manifest_file: Path) -> set[str]:
+    try:
+        data = json.loads(manifest_file.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f'Cannot read removed-package manifest {manifest_file}: {exc}') from exc
+    if not isinstance(data, list):
+        raise ValueError(f'Removed-package manifest {manifest_file} must contain a JSON list')
+    return {str(item) for item in data}
+
+
 def diff_manifest(manifest_file: Path, src_root: Path) -> dict:
     """Compare current workspace state against a saved manifest."""
     current = scan_workspace(src_root)
@@ -186,11 +226,29 @@ def diff_manifest(manifest_file: Path, src_root: Path) -> dict:
     }
 
 
-def from_git_diff(src_root: Path, lines: list[str]) -> dict:
-    """Parse `git diff --name-status -M` lines into affected packages and flags."""
+def from_git_diff(
+    src_root: Path,
+    lines: list[str],
+    removed_manifest: Path | None = None,
+) -> dict:
+    """Parse `git diff --name-status -M` lines into affected packages and flags.
+
+    A manifest of package names from before the update lets us detect removed
+    or renamed packages even when they live in submodules, whose package.xml
+    files are not part of the parent repository's git tree.
+    """
     changed_pkgs: set[str] = set()
     deps_changed = False
+    removed_pkgs: set[str] = set()
     full_rebuild_needed = False
+
+    if removed_manifest is not None:
+        previous_packages = _load_removed_manifest(removed_manifest)
+        current_packages = set(list_package_names(src_root))
+        removed_pkgs = previous_packages - current_packages
+        if removed_pkgs:
+            deps_changed = True
+            full_rebuild_needed = True
 
     for raw_line in lines:
         line = raw_line.strip()
@@ -220,7 +278,7 @@ def from_git_diff(src_root: Path, lines: list[str]) -> dict:
 
     return {
         'changed_pkgs': sorted(changed_pkgs),
-        'removed_pkgs': [],
+        'removed_pkgs': sorted(removed_pkgs),
         'deps_changed': deps_changed,
         'full_rebuild_needed': full_rebuild_needed,
     }
@@ -238,8 +296,20 @@ def main() -> int:
     save_p.add_argument('manifest_file', type=Path)
     save_p.add_argument('src_root', type=Path)
 
+    list_p = subparsers.add_parser('list-packages')
+    list_p.add_argument('src_root', type=Path)
+
+    clean_p = subparsers.add_parser('clean-artifacts')
+    clean_p.add_argument('ws_root', type=Path)
+    clean_p.add_argument('package_names', nargs='*')
+
     git_p = subparsers.add_parser('from-git-diff')
     git_p.add_argument('src_root', type=Path)
+    git_p.add_argument(
+        '--removed-manifest',
+        type=Path,
+        help='JSON list of package names from before the update',
+    )
     git_p.add_argument('lines', nargs='*')
 
     args = parser.parse_args()
@@ -251,11 +321,24 @@ def main() -> int:
             json.dumps(scan_workspace(args.src_root)),
             encoding='utf-8',
         )
+    elif args.command == 'list-packages':
+        print(json.dumps(list_package_names(args.src_root)))
+    elif args.command == 'clean-artifacts':
+        removed = clean_artifacts(args.ws_root, args.package_names)
+        print(json.dumps({'removed': removed}))
     elif args.command == 'from-git-diff':
         raw_lines = args.lines
         if not raw_lines and not sys.stdin.isatty():
             raw_lines = sys.stdin.read().splitlines()
-        print(json.dumps(from_git_diff(args.src_root, raw_lines)))
+        print(
+            json.dumps(
+                from_git_diff(
+                    args.src_root,
+                    raw_lines,
+                    removed_manifest=args.removed_manifest,
+                )
+            )
+        )
     return 0
 
 

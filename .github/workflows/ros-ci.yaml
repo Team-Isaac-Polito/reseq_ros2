@@ -18,6 +18,11 @@ jobs:
           apt-get update
           apt-get install -y iproute2
           apt-get install -y usbutils
+          apt-get install -y python3
+
+      - name: Test deployment utilities
+        run: |
+          python3 -m unittest discover -s docker/utils/deployment -p 'test_*.py' -v
 
       - uses: ros-tooling/setup-ros@v0.7
       - uses: ros-tooling/action-ros-ci@v0.3
