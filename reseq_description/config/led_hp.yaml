@@ -3,9 +3,9 @@
 led_sim:
   ros__parameters:
     light_name: led_hp
-    # URDF only: on the arm wrist under the thermal camera, facing the camera view (+x)
-    link: cameras_holder_link
-    pose: [0.0, 0.0, -0.05, 0.0, 0.0, 0.0]
+    # Under the thermal camera, facing the camera view; the pose is also sent on each command
+    link: arm_roll_wrist_link
+    pose: [0.0, 0.02, 0.15, 0.0, -1.5708, 1.5708]
     # Gazebo intensity at brightness 255
     max_intensity: 1.0
     diffuse: [1.0, 0.95, 0.85, 1.0]
