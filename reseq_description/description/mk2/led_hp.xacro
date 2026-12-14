@@ -25,6 +25,7 @@
                 <falloff>${led['spot_falloff']}</falloff>
             </spot>
             <cast_shadows>false</cast_shadows>
+            <visualize>false</visualize>
         </light>
     </gazebo>
 
