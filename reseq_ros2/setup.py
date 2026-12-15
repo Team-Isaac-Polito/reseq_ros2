@@ -45,7 +45,6 @@ setup(
             'joint_lift_controller = reseq_ros2.joint_lift_controller:main',
             'geotiff_shutdown_saver = reseq_ros2.geotiff_shutdown_saver:main',
             'trajectory_publisher = reseq_ros2.trajectory_publisher:main',
-            'led_sim = reseq_ros2.led_sim:main',
         ],
     },
 )
