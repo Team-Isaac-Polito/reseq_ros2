@@ -75,7 +75,7 @@ def launch_setup(context, *args, **kwargs):
                 package=package_name,
                 executable='led_sim.py',
                 parameters=[
-                    os.path.join(description_share, 'config', 'led_hp.yaml'),
+                    os.path.join(description_share, 'config', 'mk2', 'led_hp.yaml'),
                     {'use_sim_time': True},
                 ],
             )
