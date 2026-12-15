@@ -8,15 +8,21 @@
   <license>TODO: License declaration</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
 
   <exec_depend>ros2launch</exec_depend>
   <exec_depend>ros_gz</exec_depend>
   <exec_depend>reseq_arm_mk2</exec_depend>
   <exec_depend>reseq_ros2</exec_depend>
   <exec_depend>reseq_description</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>ros_gz_interfaces</exec_depend>
   
   <export>
     <build_type>ament_cmake</build_type>

@@ -68,6 +68,19 @@ def launch_setup(context, *args, **kwargs):
     with open(base_bridge_path) as f:
         bridge_config = yaml.safe_load(f)
 
+    # LED HP light commands from led_sim; every world in worlds/ is named after its file
+    world_file = os.path.basename(LaunchConfiguration('world').perform(context))
+    world_name = os.path.splitext(world_file)[0]
+    bridge_config.append(
+        {
+            'ros_topic_name': '/led_hp/light_config',
+            'gz_topic_name': f'/world/{world_name}/light_config',
+            'ros_type_name': 'ros_gz_interfaces/msg/Light',
+            'gz_type_name': 'gz.msgs.Light',
+            'direction': 'ROS_TO_GZ',
+        }
+    )
+
     # Write merged config to a temp file so the bridge node can read it
     tmp = tempfile.NamedTemporaryFile(
         mode='w', suffix='.yaml', delete=False, prefix='gz_bridge_merged_'
