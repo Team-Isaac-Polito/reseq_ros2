@@ -21,6 +21,24 @@ INSPECT_MAX_ANGLE_RAD = math.radians(8.0)
 # The sign center must lie inside this central fraction of the image half size.
 INSPECT_CENTER_FRACTION = 0.35
 
+# Touch success: the real beak tip touches the panel face at the hole. The tip may not be
+# more than TOUCH_MAX_RADIAL_M from the hole centre in the panel plane, and must be at most
+# TOUCH_MAX_GAP_M in front of the face. The panel is solid, so the tip cannot go inside; the
+# small negative limit only allows for contact softness in the simulation.
+TOUCH_MAX_RADIAL_M = 0.010
+TOUCH_MAX_GAP_M = 0.005
+TOUCH_MIN_GAP_M = -0.010
+# The scripted expert aims this far in front of the face. A goal of 1 mm pressed the arm into
+# the panel (it got stuck by friction in 2 of 10 trials); 2.5 mm presses by well under 1 mm.
+TOUCH_GOAL_GAP_M = 0.0025
+# The Touch goal can turn the beak nose up. 0: the panels are low enough
+# (layout.TOUCH_HEIGHT) for a level beak (at 60 cm only a 0.6 rad nose-up beak is reachable).
+TOUCH_BEAK_PITCH_UP_RAD = 0.0
+# The wrist camera sits 5 cm from the beak, parallel to it. Mounted above the beak (roll 0) the
+# hole leaves its view 10 cm from the face; rolled 90 degrees about the tool axis the camera is
+# beside the beak and keeps the hole in view until the tip is about 3 cm from the face.
+TOUCH_BEAK_ROLL_RAD = math.pi / 2
+
 
 def yaw_pose(x, y, z, yaw):
     c, s = math.cos(yaw), math.sin(yaw)
@@ -123,24 +141,27 @@ def inspect_success(camera_pose, target):
 
 
 def touch_metrics(tip_position, target):
-    """Tool tip against the hole: depth along the hole axis and radial distance."""
+    """Beak tip against the hole: gap in front of the face and radial distance from the hole.
+
+    gap_m is positive in front of the panel face (the target axis points toward the robot).
+    """
     relative = np.asarray(tip_position) - target.position
-    depth = float(-relative @ target.axis)
-    radial_vector = relative + depth * target.axis
+    gap = float(relative @ target.axis)
+    radial_vector = relative - gap * target.axis
     return {
-        'depth_m': depth,
+        'gap_m': gap,
         'radial_m': float(np.linalg.norm(radial_vector)),
         'distance_m': float(np.linalg.norm(relative)),
     }
 
 
 def touch_success(tip_position, target):
-    """True when the tip is inside the hole cylinder. Returns (ok, metrics)."""
+    """True when the beak tip touches the panel face at the hole. Returns (ok, metrics)."""
     metrics = touch_metrics(tip_position, target)
-    inside_radius = metrics['radial_m'] <= layout.HOLE_DIAMETER / 2.0
-    inside_depth = 0.0 <= metrics['depth_m'] <= layout.HOLE_DEPTH
-    metrics['inside'] = bool(inside_radius and inside_depth)
-    return metrics['inside'], metrics
+    near_hole = metrics['radial_m'] <= TOUCH_MAX_RADIAL_M
+    on_face = TOUCH_MIN_GAP_M <= metrics['gap_m'] <= TOUCH_MAX_GAP_M
+    metrics['touching'] = bool(near_hole and on_face)
+    return metrics['touching'], metrics
 
 
 def inspect_goal_pose(target, standoff_m=0.28):
@@ -151,12 +172,24 @@ def inspect_goal_pose(target, standoff_m=0.28):
     return yaw_pose(position[0], position[1], position[2], yaw)
 
 
-def touch_goal_tip_pose(target, depth_m=0.012):
-    """Tool tip pose that is depth_m inside the hole, with the tool level and facing the wall."""
+def rotation_about_x(angle):
+    """Rotation about the x axis (the tool axis), for the roll of the tool."""
+    c, s = math.cos(angle), math.sin(angle)
+    return np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]])
+
+
+def touch_goal_beak_pose(target, gap_m=TOUCH_GOAL_GAP_M, pitch_up_rad=TOUCH_BEAK_PITCH_UP_RAD,
+                         roll_rad=TOUCH_BEAK_ROLL_RAD):
+    """Beak tip pose gap_m in front of the hole centre, facing the wall, nose up, rolled."""
     forward = -target.axis
-    tip = target.position + forward * depth_m
+    tip = target.position + target.axis * gap_m
     yaw = math.atan2(forward[1], forward[0])
-    return yaw_pose(tip[0], tip[1], tip[2], yaw)
+    pose = yaw_pose(tip[0], tip[1], tip[2], yaw)
+    # A negative rotation about the tool's y axis (left) lifts the nose.
+    c, s = math.cos(-pitch_up_rad), math.sin(-pitch_up_rad)
+    pitch = np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
+    pose[:3, :3] = pose[:3, :3] @ pitch @ rotation_about_x(roll_rad)
+    return pose
 
 
 def camera_pose_for_tip(tip_pose, tool_offset):

@@ -12,7 +12,7 @@ MAX_TASK_TIMEOUT_S = 1800
 # The same words go to every model.
 INSTRUCTIONS = {
     'inspect': 'Look into the pipe in front of the robot and read the sign at its bottom',
-    'touch': 'Touch the inside of the hole in front of the robot with the tool tip',
+    'touch': 'Touch the hole in front of the robot with the tip of the beak',
 }
 
 

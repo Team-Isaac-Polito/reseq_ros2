@@ -16,7 +16,9 @@ from rclpy.executors import ExternalShutdownException
 
 from .core import INSTRUCTIONS, finite
 from .driver import TaskDriver, build_policy
+from .parameters import DEFAULTS, TOUCH_PRECISION
 from .record import TaskRecord
+from .touch_guard import TouchGuard
 
 TRACTION_MAX_SPEED = 0.02
 TRACTION_STATUS_MAX_AGE_S = 3.0
@@ -95,12 +97,16 @@ class Manager(TaskDriver):
         if max_steps is None:
             max_steps = self.cfg['max_steps']
         self._check_can_start(needs_camera=True)
+        # Touch is solved more tightly than Inspect (the planner and servo read this dict).
+        for key, value in TOUCH_PRECISION.items():
+            self.cfg[key] = value if task == 'touch' else DEFAULTS[key]
         arguments = dict(options, task=task, model=model, instruction=instruction,
                          max_steps=int(max_steps))
         # Build the policy first: a bad argument must not leave a half started task.
         policy = build_policy(arguments, self.cfg)
         started = self.tasks.start('policy', _printable(arguments), timeout_s)
         self.policy = policy
+        self.guard = TouchGuard() if task == 'touch' and options.get('touch_guard') else None
         self._open_record(started)
         self.model_errors = 0
         self.publish_beak_open()

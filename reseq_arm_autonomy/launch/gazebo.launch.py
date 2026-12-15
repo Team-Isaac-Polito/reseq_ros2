@@ -40,7 +40,9 @@ def setup(context):
     package = Path(get_package_share_directory('reseq_arm_autonomy'))
     use_sim = {'use_sim_time': True}
     world = LaunchConfiguration('world').perform(context)
-    world_path = package / 'worlds' / world
+    world_path = Path(world)
+    if not world_path.is_absolute():
+        world_path = package / 'worlds' / world
     if not world_path.exists():
         world_path = sim / 'worlds' / world
     resources = [
@@ -72,12 +74,16 @@ def setup(context):
         actions.append(RegisterEventHandler(OnProcessStart(on_start=stop_team_arm_controller)))
     gz_sensors = '/opt/ros/jazzy/opt/gz_sensors_vendor/lib'
     sensor_paths = [gz_sensors, os.environ.get('GZ_SENSORS_PLUGIN_PATH', '')]
+    server_flags = '-r -s -v2'
+    if LaunchConfiguration('headless_rendering').perform(context) == 'true':
+        # Render the camera with EGL and no display (GPU node without X).
+        server_flags += ' --headless-rendering'
     actions += [
         SetEnvironmentVariable('GZ_SENSORS_PLUGIN_PATH', ':'.join(sensor_paths)),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(str(gz_sim / 'launch/gz_sim.launch.py')),
             launch_arguments={
-                'gz_args': f'-r -s -v2 {world_path}',
+                'gz_args': f'{server_flags} {world_path}',
                 'on_exit_shutdown': 'true',
             }.items(),
         ),
@@ -122,6 +128,7 @@ def generate_launch_description():
         [
             DeclareLaunchArgument('world', default_value='dexterity.world'),
             DeclareLaunchArgument('gui', default_value='true'),
+            DeclareLaunchArgument('headless_rendering', default_value='false'),
             DeclareLaunchArgument('spawn_x', default_value='0.0'),
             DeclareLaunchArgument('spawn_y', default_value='0.0'),
             DeclareLaunchArgument('spawn_yaw', default_value='0.0'),

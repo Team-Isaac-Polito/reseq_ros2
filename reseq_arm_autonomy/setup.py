@@ -22,6 +22,7 @@ setup(
             'arm_tool = reseq_arm_autonomy.client:main',
             'arm_eval = reseq_arm_autonomy.evaluate:main',
             'arm_offline = reseq_arm_autonomy.offline:main',
+            'arm_generate = reseq_arm_autonomy.generate:main',
         ]
     },
 )

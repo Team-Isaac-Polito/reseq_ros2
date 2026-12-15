@@ -33,39 +33,41 @@ RAIL_THICKNESS = 0.04
 TRIM = 0.002
 
 
-def wall():
+def wall(wall_material=None):
     center_x = layout.WALL_X + WALL_THICKNESS / 2
     half = layout.WALL_HALF_WIDTH
-    return wall_model('wall', center_x, -half, center_x, half)
+    return wall_model('wall', center_x, -half, center_x, half, wall_material)
 
 
-def floor():
+def floor(floor_material=None):
+    if floor_material is None:
+        floor_material = material('osb_floor.jpg')
     body = ''
     for i in range(2):
         for j in range(5):
             x = -0.6 + 1.2 * i
             y = 1.2 * (j - 2)
             body += box_visual(f'tile_{i}_{j}', f'{x:.2f} {y:.2f} 0.001 0 0 0', '1.2 1.2 0.002',
-                               material('osb_floor.jpg'))
+                               floor_material)
     return static_model('floor', '0 0 0 0 0 0', body)
 
 
-def rail():
+def rail(color=RAIL_COLOR):
     """A wooden beam on the wall under the targets."""
     x = layout.WALL_X - RAIL_THICKNESS / 2
     z = layout.RAIL_HEIGHT - 0.075
     size = f'{RAIL_THICKNESS} {2 * layout.WALL_HALF_WIDTH - 0.1} 0.04'
-    body = box_solid('beam', '0 0 0 0 0 0', size, material(color=RAIL_COLOR))
+    body = box_solid('beam', '0 0 0 0 0 0', size, material(color=color))
     return static_model('rail', f'{x:.3f} 0 {z:.3f} 0 0 0', body)
 
 
-def inspect_pipe(target, texture):
+def inspect_pipe(target, texture, color=PIPE_COLOR):
     """A square tube along X with a sign at the wall end."""
     inner = layout.PIPE_INNER
     wall = layout.PIPE_WALL
     outer = inner + 2 * wall
     length = layout.PIPE_LENGTH - TRIM
-    mat = material(color=PIPE_COLOR)
+    mat = material(color=color)
     centre_x = layout.WALL_X - layout.PIPE_LENGTH / 2
     offset = inner / 2 + wall / 2
     body = box_solid('top', f'0 0 {offset} 0 0 0', f'{length} {outer} {wall}', mat)
@@ -79,20 +81,20 @@ def inspect_pipe(target, texture):
     return static_model(target.name, pose, body)
 
 
-def touch_panel(target):
+def touch_panel(target, color=PANEL_COLOR):
     """A panel with a square hole in the middle (the shaft is 6 mm, the hole is 20 mm)."""
     size = layout.PANEL_SIZE
     thick = layout.PANEL_THICKNESS
     hole = layout.HOLE_DIAMETER
     side = (size - hole) / 2
-    mat = material(color=PANEL_COLOR)
+    mat = material(color=color)
     off = hole / 2 + side / 2
     body = box_solid('top', f'0 0 {off} 0 0 0', f'{thick} {size} {side}', mat)
     body += box_solid('bottom', f'0 0 {-off} 0 0 0', f'{thick} {size} {side}', mat)
     body += box_solid('left', f'0 {off} 0 0 0 0', f'{thick} {side} {hole}', mat)
     body += box_solid('right', f'0 {-off} 0 0 0 0', f'{thick} {side} {hole}', mat)
     centre_x = layout.WALL_X - thick / 2
-    pose = f'{centre_x:.4f} {target.position[1]:.4f} {layout.RAIL_HEIGHT:.4f} 0 0 0'
+    pose = f'{centre_x:.4f} {target.position[1]:.4f} {layout.TOUCH_HEIGHT:.4f} 0 0 0'
     return static_model(target.name, pose, body)
 
 

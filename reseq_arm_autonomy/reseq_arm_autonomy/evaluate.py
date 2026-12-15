@@ -31,7 +31,14 @@ SAMPLE_PERIOD_S = 0.2
 FINAL_HOLD_S = 2.6
 POLL_PERIOD_S = 0.5
 SETTLE_AFTER_SPAWN_S = 3.0
+# After a teleport the robot body sinks about 12 mm and rises back over about 14 s (wheel
+# suspension). The Touch goal is taken from the base pose, so wait until the base stops moving.
+BASE_SETTLE_WINDOW_S = 2.0
+BASE_SETTLE_TOLERANCE_M = 0.0002
+BASE_SETTLE_TIMEOUT_S = 40.0
 START_IK_TRIES = 200
+# A Touch start pose keeps the pitch joints this far from their limits (IK fails there).
+START_JOINT_MARGIN_RAD = 0.15
 
 
 class DescriptionNode(Node):
@@ -85,6 +92,12 @@ def stow_arm():
         raise RuntimeError(f'Could not stow the arm: {view["status"]} {view["reason"]}')
 
 
+def near_joint_limits(arm, q):
+    """True when a start pose leaves a joint closer than START_JOINT_MARGIN_RAD to its limit."""
+    room = np.minimum(q - arm.tip.lower, arm.tip.upper - q)
+    return bool(np.min(room[[0, 2, 4]]) < START_JOINT_MARGIN_RAD)
+
+
 def start_joints(arm, truth, trial, target, rng):
     """Joint angles for the approach start, found with IK, and the start margins.
 
@@ -102,6 +115,8 @@ def start_joints(arm, truth, trial, target, rng):
             arm.tip, world_to_arm @ tip_world, rng, trial_tools.NOMINAL_RAISED_Q)
         if not reached:
             continue
+        if trial.task == 'touch' and near_joint_limits(arm, q):
+            continue
         got_world = base_in_world @ arm.tip.forward(q)
         margins = trial_tools.start_margins(trial.task, target, got_world, arm)
         if trial_tools.start_has_margin(trial.task, margins):
@@ -109,15 +124,23 @@ def start_joints(arm, truth, trial, target, rng):
     raise RuntimeError('No reachable start pose with margins found')
 
 
-def policy_arguments(args, goal_tip, seed):
+def policy_arguments(args, goal_tip, seed, arm):
     arguments = {'task': args.task, 'model': args.model, 'timeout_s': args.timeout}
     if args.max_steps:
         arguments['max_steps'] = args.max_steps
-    if args.model == 'expert':
+    if args.model in ('expert', 'dagger'):
         arguments['goal_tip'] = goal_tip.tolist()
+        if args.task == 'touch':
+            arguments['beak_in_tip'] = arm.beak_in_tip.tolist()
+    if args.model == 'expert':
+        arguments['perturb_prob'] = args.perturb_prob
+        arguments['perturb_steps'] = args.perturb_steps
+        arguments['seed'] = seed
     if args.model == 'random':
         arguments['seed'] = seed
-    if args.model in ('lap', 'pi05', 'vlm'):
+    if args.task == 'touch' and getattr(args, 'touch_guard', False):
+        arguments['touch_guard'] = True
+    if args.model in ('lap', 'pi05', 'vlm', 'smolvla', 'dagger'):
         arguments['url'] = args.url
     if args.model == 'lap':
         arguments['image_variant'] = args.image_variant
@@ -141,30 +164,66 @@ def collect_frames(task_id, folder):
     return saved
 
 
+def scored_point(task, arm, tip):
+    """The pose the scorer looks at: the beak tip for Touch, else the reference point."""
+    if task == 'touch':
+        return arm.beak_pose_from_tip(tip)
+    return tip
+
+
+def goal_base_pose(task, truth, arm):
+    """The arm base pose in the world that the expert goal is expressed in.
+
+    Touch needs a few millimetres, so the base is taken from the true wrist pose and the
+    joint angles (it then agrees with the arm model's forward kinematics). Inspect keeps the
+    model pose plus the fixed offset, as its data was made.
+    """
+    if task != 'touch':
+        return truth.arm_base_pose()
+    eef = call('get_eef')
+    camera_truth, _, _ = truth.camera_and_tip(arm)
+    return camera_truth @ np.linalg.inv(np.array(eef['camera']))
+
+
+def wait_base_settled(truth):
+    """Wait until the arm base height has moved less than 0.2 mm over the last 2 s."""
+    heights = []
+    deadline = time.monotonic() + BASE_SETTLE_TIMEOUT_S
+    window = int(BASE_SETTLE_WINDOW_S / POLL_PERIOD_S)
+    while time.monotonic() < deadline:
+        heights.append(float(truth.arm_base_pose()[2, 3]))
+        recent = heights[-window:]
+        if len(recent) == window and max(recent) - min(recent) < BASE_SETTLE_TOLERANCE_M:
+            return
+        time.sleep(POLL_PERIOD_S)
+
+
 def run_trial(args, trial, arm, truth, output):
     target = layout.find_target(trial.target)
     rng = np.random.default_rng(trial.seed)
-    stow_arm()
+    if args.stow:
+        stow_arm()
     truth.set_robot_pose(trial.robot_x, trial.robot_y, trial.robot_yaw)
     time.sleep(SETTLE_AFTER_SPAWN_S)
+    wait_base_settled(truth)
     margins = None
     if trial.start_mode == 'approach':
         joints, margins = start_joints(arm, truth, trial, target, rng)
         call('goto_joints', {'q': [float(v) for v in joints]})
         wait_idle()
     goal_tip = None
-    if args.model == 'expert':
+    if args.model in ('expert', 'dagger'):
         goal_world = trial_tools.goal_tip_in_world(trial.task, target, arm)
-        goal_tip = np.linalg.inv(truth.arm_base_pose()) @ goal_world
+        goal_tip = np.linalg.inv(goal_base_pose(trial.task, truth, arm)) @ goal_world
     scorer = TrialScorer(trial.task, target)
 
     def sample():
         camera, tip, sim_time = truth.camera_and_tip(arm)
-        scorer.add(camera, tip, sim_time)
+        scorer.add(camera, scored_point(trial.task, arm, tip), sim_time)
 
     sample()
     started = time.monotonic()
-    task = call('start_policy_task', policy_arguments(args, goal_tip, trial.seed))
+    task = call('start_policy_task', policy_arguments(args, goal_tip, trial.seed, arm))
     view = wait_for_task(task['task_id'], args.timeout + 60.0, sample)
     call('stop')
     # The arm is still now. Sample long enough to show whether the goal holds at the end.
@@ -223,7 +282,8 @@ def print_result(result):
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--task', choices=['inspect', 'touch'], required=True)
-    parser.add_argument('--model', choices=['still', 'random', 'expert', 'lap', 'pi05', 'vlm'], required=True)
+    models = ['still', 'random', 'expert', 'lap', 'pi05', 'vlm', 'smolvla', 'dagger']
+    parser.add_argument('--model', choices=models, required=True)
     parser.add_argument('--trials', type=int, default=10)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--skip', type=int, default=0, help='skip the first N planned trials')
@@ -235,6 +295,14 @@ def parse_args():
     parser.add_argument('--image-variant', default='wrist_both')
     parser.add_argument('--orientation', default='droid')
     parser.add_argument('--frame', default='robot base frame')
+    parser.add_argument('--touch-guard', action='store_true',
+                        help='Touch: accept a model done only after contact (creep forward '
+                             'until the arm stalls); off by default for raw model numbers')
+    parser.add_argument('--no-stow', dest='stow', action='store_false',
+                        help='do not stow the arm between trials (data generation)')
+    parser.add_argument('--perturb-prob', type=float, default=0.0,
+                        help='expert only: chance of a random push per step')
+    parser.add_argument('--perturb-steps', type=int, default=10)
     parser.add_argument('--label', default='')
     parser.add_argument('--output', default='~/.local/state/reseq/arm/eval')
     return parser.parse_args()

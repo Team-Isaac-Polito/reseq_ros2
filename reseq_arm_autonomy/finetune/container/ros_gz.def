@@ -1,0 +1,42 @@
+Bootstrap: docker
+From: ros:jazzy-ros-base
+
+%post
+    export DEBIAN_FRONTEND=noninteractive
+    # No subuid range for this user: apt cannot drop to its _apt user.
+    echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99no-sandbox
+    # Without subgid mapping, chgrp in package scripts fails; make it a no-op while installing.
+    printf '#!/bin/sh\nexit 0\n' > /usr/local/bin/chgrp
+    chmod +x /usr/local/bin/chgrp
+    apt-get update
+    apt-get install -y --no-install-recommends curl gnupg ca-certificates
+    # Gazebo Harmonic (gz-sim 8) comes from the OSRF repository, as on the VM.
+    curl -fsSL https://packages.osrfoundation.org/gazebo.gpg \
+        -o /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] \
+http://packages.osrfoundation.org/gazebo/ubuntu-stable noble main" \
+        > /etc/apt/sources.list.d/gazebo-stable.list
+    apt-get update
+    apt-get install -y --no-install-recommends \
+        build-essential git python3-colcon-common-extensions python3-rosdep python3-vcstool \
+        gz-sim8-cli libgz-sim8-plugins libgz-rendering8-ogre2 \
+        python3-gz-sim8 python3-gz-transport13 python3-gz-msgs10 python3-gz-math7 \
+        ros-jazzy-ros-gz-sim ros-jazzy-ros-gz-bridge ros-jazzy-gz-ros2-control \
+        ros-jazzy-controller-manager ros-jazzy-diff-drive-controller \
+        ros-jazzy-forward-command-controller ros-jazzy-joint-state-broadcaster \
+        ros-jazzy-velocity-controllers ros-jazzy-imu-sensor-broadcaster \
+        ros-jazzy-robot-localization ros-jazzy-robot-state-publisher ros-jazzy-xacro \
+        ros-jazzy-python-orocos-kdl-vendor \
+        python3-numpy python3-pil python3-scipy python3-yaml python3-msgpack python3-websockets \
+        python3-can python3-serial python3-sklearn python3-opencv python3-jinja2 ros-jazzy-cv-bridge \
+        libegl1 libgl1 libglx0 libopengl0 libgles2 libglvnd0 libvulkan1 mesa-utils-bin \
+        procps iproute2
+    rm -f /usr/local/bin/chgrp
+    rm -rf /var/lib/apt/lists/*
+
+%environment
+    export ROS_DISTRO=jazzy
+    export __EGL_VENDOR_LIBRARY_DIRS=/usr/share/glvnd/egl_vendor.d
+
+%labels
+    Purpose ROS 2 Jazzy + Gazebo Harmonic for the Rese.Q arm data generation

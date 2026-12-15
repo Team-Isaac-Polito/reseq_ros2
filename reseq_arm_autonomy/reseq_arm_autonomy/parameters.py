@@ -63,10 +63,23 @@ DEFAULTS = {
     # If a step has no joint solution, try it again at these fractions of its size.
     'step_shrink_factors': [1.0, 0.5, 0.25],
 
-    # Workspace box of the tool tip in arm_base_link (x forward, y left, z up), metres.
-    # z low: the floor is 0.061 m below the arm base. High: the 60 cm rail plus margin.
+    # Workspace box of the tool reference point in arm_base_link (x forward, y left, z up),
+    # metres. z low: the floor is 0.061 m below the arm base. The reference point is 0.35 m
+    # ahead of the beak along the tool, so with the beak at the 60 cm rail and nose up the
+    # point is far past the wall: the upper limits only keep it from running away.
     'workspace_low': [0.0, -0.45, -0.03],
-    'workspace_high': [0.62, 0.45, 0.70],
+    'workspace_high': [1.00, 0.45, 1.00],
 
     'record_directory': str(Path.home() / '.local/state/reseq/arm'),
+}
+
+# Touch needs about 5 mm at the beak, 0.35 m ahead of the reference point of the commands, so
+# its steps are solved and servoed more tightly (the defaults above leave 4 mm and 0.03 rad
+# per step, which is 10 mm at the beak, and 0.01 rad on every joint). Inspect keeps the
+# defaults. The manager applies these when a task starts.
+TOUCH_PRECISION = {
+    'ik_tolerance_m': 0.001,
+    'ik_tolerance_rad': 0.005,
+    'ik_residual_fraction': 0.1,
+    'joint_tolerance_rad': 0.003,
 }

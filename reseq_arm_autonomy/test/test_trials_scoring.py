@@ -1,4 +1,5 @@
 import json
+import math
 
 import numpy as np
 import pytest
@@ -15,7 +16,7 @@ def test_trials_are_reproducible_and_inside_the_spawn_offsets():
     assert [t.robot_y for t in first] == [t.robot_y for t in again]
     for trial in first:
         target = layout.find_target(trial.target)
-        assert abs(trial.robot_x) <= trials.SPAWN_X_M
+        assert abs(trial.robot_x - trials.spawn_center_x(trial.task)) <= trials.SPAWN_X_M
         assert abs(trial.robot_y - target.position[1]) <= trials.SPAWN_Y_M
         assert abs(trial.robot_yaw) <= trials.SPAWN_YAW_RAD
 
@@ -50,7 +51,7 @@ def test_expert_goal_solves_both_tasks(arm):
     assert geometry.inspect_success(arm.camera_pose_from_tip(tip), inspect)[0]
     touch = layout.touch_targets()[1]
     tip = trials.goal_tip_in_world('touch', touch, arm)
-    assert geometry.touch_success(tip[:3, 3], touch)[0]
+    assert geometry.touch_success(arm.beak_pose_from_tip(tip)[:3, 3], touch)[0]
 
 
 def test_progress_fraction():
@@ -76,9 +77,9 @@ def test_summary_counts_successes_and_reasons():
 def touch_poses():
     target = layout.touch_targets()[0]
     inside = np.eye(4)
-    inside[:3, 3] = geometry.touch_goal_tip_pose(target, 0.01)[:3, 3]
+    inside[:3, 3] = geometry.touch_goal_beak_pose(target, 0.002)[:3, 3]
     outside = np.eye(4)
-    outside[:3, 3] = geometry.touch_goal_tip_pose(target, -0.1)[:3, 3]
+    outside[:3, 3] = geometry.touch_goal_beak_pose(target, 0.1)[:3, 3]
     return target, inside, outside
 
 
@@ -176,8 +177,9 @@ def test_start_with_the_sign_out_of_view_has_margin(arm):
 
 def test_touch_start_margin(arm):
     target = layout.touch_targets()[0]
-    near = geometry.touch_goal_tip_pose(target, -0.03)
-    far = geometry.touch_goal_tip_pose(target, -0.16)
+    # The start poses are reference-point poses; the beak is what must be far from the hole.
+    near = arm.tip_pose_from_beak(geometry.touch_goal_beak_pose(target, 0.03))
+    far = arm.tip_pose_from_beak(geometry.touch_goal_beak_pose(target, 0.16))
     far[:3, 3] += np.array([0.0, 0.06, 0.0])
     assert not trials.start_has_margin(
         'touch', trials.start_margins('touch', target, near, arm))
@@ -248,3 +250,29 @@ def test_offline_summary_counts_errors_and_positive_cosines():
     assert entry['mean_cosine'] == pytest.approx(0.2)
     assert entry['share_positive'] == 0.5
     assert entry['mean_latency_s'] == 2.0
+
+
+def test_touch_robot_starts_closer_to_the_wall_than_for_inspect():
+    touch = trials.make_trials('touch', 20, 3, 'approach')
+    inspect = trials.make_trials('inspect', 20, 3, 'approach')
+    for trial in touch:
+        assert abs(trial.robot_x - trials.TOUCH_ROBOT_X_M) <= trials.SPAWN_X_M
+    for trial in inspect:
+        assert abs(trial.robot_x) <= trials.SPAWN_X_M
+
+
+def test_touch_goal_beak_is_nose_up_and_on_the_hole():
+    touch = layout.touch_targets()[0]
+    pose = geometry.touch_goal_beak_pose(touch, 0.0)
+    forward = pose[:3, 0]
+    assert forward[2] == pytest.approx(math.sin(geometry.TOUCH_BEAK_PITCH_UP_RAD))
+    assert pose[:3, 3] == pytest.approx(touch.position)
+
+
+def test_touch_goal_roll_turns_the_tool_about_its_axis_only():
+    touch = layout.touch_targets()[0]
+    level = geometry.touch_goal_beak_pose(touch, 0.0, roll_rad=0.0)
+    rolled = geometry.touch_goal_beak_pose(touch, 0.0, roll_rad=math.pi / 2)
+    assert rolled[:3, 0] == pytest.approx(level[:3, 0])
+    assert rolled[:3, 3] == pytest.approx(level[:3, 3])
+    assert rolled[:3, 1] == pytest.approx(level[:3, 2])

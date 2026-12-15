@@ -69,24 +69,36 @@ def test_sign_behind_the_camera_has_no_image_position(target):
     assert not ok
 
 
-def test_touch_inside_the_hole(target):
+def test_touch_on_the_face_at_the_hole_succeeds():
     touch = layout.touch_targets()[0]
-    tip = geometry.touch_goal_tip_pose(touch, 0.012)
+    tip = geometry.touch_goal_beak_pose(touch, 0.001)
     ok, metrics = geometry.touch_success(tip[:3, 3], touch)
     assert ok
-    assert metrics['depth_m'] == pytest.approx(0.012)
+    assert metrics['gap_m'] == pytest.approx(0.001)
     assert metrics['radial_m'] == pytest.approx(0.0, abs=1e-9)
 
 
-def test_touch_outside_radius_or_depth_fails():
+def test_touch_limits_are_the_named_constants():
     touch = layout.touch_targets()[0]
-    inside = geometry.touch_goal_tip_pose(touch, 0.01)[:3, 3]
-    off_axis = inside + np.array([0.0, layout.HOLE_DIAMETER, 0.0])
-    in_front = geometry.touch_goal_tip_pose(touch, -0.02)[:3, 3]
-    too_deep = geometry.touch_goal_tip_pose(touch, layout.HOLE_DEPTH + 0.01)[:3, 3]
-    assert not geometry.touch_success(off_axis, touch)[0]
+    on_face = geometry.touch_goal_beak_pose(touch, 0.0)[:3, 3]
+    # Just inside and just outside the radial limit (in the panel plane).
+    inside = on_face + np.array([0.0, geometry.TOUCH_MAX_RADIAL_M - 0.001, 0.0])
+    outside = on_face + np.array([0.0, geometry.TOUCH_MAX_RADIAL_M + 0.001, 0.0])
+    assert geometry.touch_success(inside, touch)[0]
+    assert not geometry.touch_success(outside, touch)[0]
+    # Just inside and just outside the gap limit (in front of the face).
+    near = geometry.touch_goal_beak_pose(touch, geometry.TOUCH_MAX_GAP_M - 0.001)[:3, 3]
+    far = geometry.touch_goal_beak_pose(touch, geometry.TOUCH_MAX_GAP_M + 0.001)[:3, 3]
+    assert geometry.touch_success(near, touch)[0]
+    assert not geometry.touch_success(far, touch)[0]
+
+
+def test_touch_fails_when_far_in_front_or_deep_in_the_panel():
+    touch = layout.touch_targets()[0]
+    in_front = geometry.touch_goal_beak_pose(touch, 0.05)[:3, 3]
+    inside_panel = geometry.touch_goal_beak_pose(touch, -0.02)[:3, 3]
     assert not geometry.touch_success(in_front, touch)[0]
-    assert not geometry.touch_success(too_deep, touch)[0]
+    assert not geometry.touch_success(inside_panel, touch)[0]
 
 
 def test_quaternion_round_trip():

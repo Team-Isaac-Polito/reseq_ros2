@@ -13,8 +13,15 @@ import urllib.request
 
 import numpy as np
 
-from . import lap_format, pi05_format, vlm_format, wire
-from .experts import expert_move, random_move, still_move
+from . import lap_format, model_inputs, pi05_format, vlm_format, wire
+from .experts import (
+    EXPERT_TOLERANCE,
+    TOUCH_EXPERT_TOLERANCE,
+    expert_move,
+    perturbation_move,
+    random_move,
+    still_move,
+)
 
 
 class PolicyError(Exception):
@@ -43,15 +50,46 @@ class RandomPolicy:
 
 
 class ExpertPolicy:
-    """Scripted expert that knows the true goal tip pose (4x4, arm_base_link)."""
+    """Scripted expert that knows the true goal tip pose (4x4, arm_base_link).
+
+    With perturb_prob above 0 it sometimes executes a random push instead of its own
+    move (only in the first perturb_steps calls, never on the done answer). The info
+    always holds the expert's own move, which is the label for data recording.
+    """
 
     name = 'expert'
 
-    def __init__(self, goal_tip):
+    def __init__(self, goal_tip, perturb_prob=0.0, perturb_steps=10, seed=0,
+                 step_limits=(0.02, 0.10), tolerance=EXPERT_TOLERANCE, beak_in_tip=None):
         self.goal_tip = np.asarray(goal_tip, dtype=float)
+        self.tolerance = tolerance
+        self.beak_in_tip = beak_in_tip
+        self.perturb_prob = perturb_prob
+        self.perturb_steps = perturb_steps
+        self.step_limits = step_limits
+        self.rng = np.random.default_rng(seed)
+        self.calls = 0
 
     def decide(self, image, tip_pose, instruction, q):
-        return expert_move(tip_pose, self.goal_tip), {}
+        expert = expert_move(tip_pose, self.goal_tip, self.tolerance, self.beak_in_tip)
+        move = expert
+        perturbed = False
+        if self._push_now(expert):
+            move = perturbation_move(self.rng, *self.step_limits)
+            perturbed = True
+        self.calls += 1
+        info = {
+            'perturbed': perturbed,
+            'expert_translation': [float(v) for v in expert.translation],
+            'expert_rotation': [float(v) for v in expert.rotation],
+            'expert_done': bool(expert.done),
+        }
+        return move, info
+
+    def _push_now(self, expert):
+        if expert.done or self.calls >= self.perturb_steps:
+            return False
+        return bool(self.rng.random() < self.perturb_prob)
 
 
 class LapPolicy:
@@ -175,14 +213,89 @@ class VlmPolicy:
         return move, {'reasoning': text, 'server_infer_ms': (time.monotonic() - started) * 1000}
 
 
+class SmolvlaPolicy:
+    """The fine-tuned SmolVLA behind an HTTP server on the HPC (see finetune/smolvla_server.py)."""
+
+    name = 'smolvla'
+
+    def __init__(self, url, timeout_s):
+        self.url = url.rstrip('/') + '/act'
+        self.timeout_s = timeout_s
+
+    def close(self):
+        """Nothing to close: every call is a new HTTP request."""
+
+    def decide(self, image, tip_pose, instruction, q):
+        body = model_inputs.build_request(image, tip_pose, q, instruction)
+        request = urllib.request.Request(
+            self.url, data=json.dumps(body).encode(),
+            headers={'Content-Type': 'application/json'})
+        started = time.monotonic()
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout_s) as response:
+                reply = json.load(response)
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            raise PolicyError(f'SmolVLA server: {exc}') from exc
+        try:
+            move = model_inputs.parse_response(reply)
+        except ValueError as exc:
+            raise PolicyError(str(exc)) from exc
+        return move, {'server_infer_ms': (time.monotonic() - started) * 1000}
+
+
+class DaggerPolicy:
+    """The learner drives; the expert only labels (DAgger).
+
+    The model's move is executed, so the arm visits the states the model reaches. The
+    expert's move for the same state goes into the info (the training label). When the
+    expert says done, the task ends. A model that says done too early is ignored: the
+    expert's move is executed instead, to keep collecting labels.
+    """
+
+    name = 'dagger'
+
+    def __init__(self, goal_tip, learner, tolerance=EXPERT_TOLERANCE, beak_in_tip=None):
+        self.goal_tip = np.asarray(goal_tip, dtype=float)
+        self.learner = learner
+        self.tolerance = tolerance
+        self.beak_in_tip = beak_in_tip
+
+    def close(self):
+        self.learner.close()
+
+    def decide(self, image, tip_pose, instruction, q):
+        expert = expert_move(tip_pose, self.goal_tip, self.tolerance, self.beak_in_tip)
+        move, _ = self.learner.decide(image, tip_pose, instruction, q)
+        executed = move
+        if expert.done or move.done:
+            executed = expert
+        info = {
+            'perturbed': False,
+            'model_done': bool(move.done),
+            'expert_translation': [float(v) for v in expert.translation],
+            'expert_rotation': [float(v) for v in expert.rotation],
+            'expert_done': bool(expert.done),
+        }
+        return executed, info
+
+
 def make_policy(name, arguments, timeout_s, rows_executed, step_limits=(0.02, 0.10)):
     """Create the policy for a task. arguments comes from the task request."""
     if name == 'still':
         return StillPolicy()
     if name == 'random':
         return RandomPolicy(arguments.get('seed', 0), *step_limits)
+    tolerance = EXPERT_TOLERANCE
+    beak_in_tip = None
+    if arguments.get('task') == 'touch':
+        tolerance = TOUCH_EXPERT_TOLERANCE
+        if arguments.get('beak_in_tip') is not None:
+            beak_in_tip = np.asarray(arguments['beak_in_tip'], dtype=float)
     if name == 'expert':
-        return ExpertPolicy(arguments['goal_tip'])
+        return ExpertPolicy(
+            arguments['goal_tip'], arguments.get('perturb_prob', 0.0),
+            arguments.get('perturb_steps', 10), arguments.get('seed', 0), step_limits,
+            tolerance, beak_in_tip)
     if name == 'lap':
         return LapPolicy(
             arguments['url'], timeout_s, arguments.get('image_variant', 'wrist_both'),
@@ -192,5 +305,11 @@ def make_policy(name, arguments, timeout_s, rows_executed, step_limits=(0.02, 0.
         return Pi05Policy(arguments['url'], timeout_s, rows_executed=rows_executed)
     if name == 'vlm':
         return VlmPolicy(arguments['url'], arguments.get('vlm_model', 'qwen3-vl-8b'), timeout_s)
-    raise ValueError(f'Unknown model {name}; use still, random, expert, lap, pi05 or vlm')
+    if name == 'smolvla':
+        return SmolvlaPolicy(arguments['url'], timeout_s)
+    if name == 'dagger':
+        learner = SmolvlaPolicy(arguments['url'], timeout_s)
+        return DaggerPolicy(arguments['goal_tip'], learner, tolerance, beak_in_tip)
+    raise ValueError(
+        f'Unknown model {name}; use still, random, expert, lap, pi05, vlm, smolvla or dagger')
 

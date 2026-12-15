@@ -29,6 +29,7 @@ class TaskDriver(RosInterface):
         self.servo = None
         self.phase = 'idle'
         self.policy = None
+        self.guard = None
         self.record = None
         self.q_target = None
         self.progress = None
@@ -64,6 +65,7 @@ class TaskDriver(RosInterface):
         if self.policy is not None and hasattr(self.policy, 'close'):
             self.policy.close()
         self.policy = None
+        self.guard = None
         self.phase = 'idle'
         self.zero_until = time.monotonic() + ZERO_AFTER_TASK_S
         if rclpy_ok():
@@ -140,7 +142,7 @@ class TaskDriver(RosInterface):
             return np.zeros(6)
         now = self.sim_seconds()
         if self.progress.update(error, now):
-            self._finish('failed', 'arm_stuck')
+            self._on_stuck(task)
             return np.zeros(6)
         limit = self.cfg['step_timeout_s']
         if task.kind == 'goto_joints':
@@ -149,6 +151,13 @@ class TaskDriver(RosInterface):
             self._finish('failed', 'step_timeout')
             return np.zeros(6)
         return self.servo.velocity(q, self.q_target)
+
+    def _on_stuck(self, task):
+        """The servo stopped getting closer. With the Touch guard on, that is contact."""
+        if self.guard is not None and self.guard.is_contact(task.stats.steps):
+            self._finish('done', 'contact')
+        else:
+            self._finish('failed', 'arm_stuck')
 
     def _move_done(self, task):
         if task.kind == 'goto_joints':
@@ -218,6 +227,8 @@ class TaskDriver(RosInterface):
     def _handle_answer(self, task, q, context, move, info):
         self._save_frame(task, context)
         if move.done:
+            if self._creep_instead_of_done(task, q, context, move, info):
+                return
             self._log_answer(task, context, move, info, 'done')
             self._finish('done', 'policy_done')
             return
@@ -230,6 +241,24 @@ class TaskDriver(RosInterface):
             self._reject(task, plan.reason, move)
             return
         self._begin_move(plan.q_target)
+
+    def _creep_instead_of_done(self, task, q, context, move, info):
+        """Touch guard: a model done needs contact first, so creep forward and ask again.
+
+        Returns True when a creep move was started. False means: accept the done (no guard,
+        creeps used up, or the creep cannot be planned).
+        """
+        if self.guard is None:
+            return False
+        creep = self.guard.creep_move()
+        if creep is None:
+            return False
+        plan = self.planner.plan(q, creep)
+        if not plan.ok:
+            return False
+        self._log_answer(task, context, move, info, 'guard_creep')
+        self._begin_move(plan.q_target)
+        return True
 
     def _reject(self, task, reason, move):
         task.stats.add_reject(reason)
@@ -245,6 +274,7 @@ class TaskDriver(RosInterface):
             return
         name = f'step_{task.stats.steps:03d}_call_{task.stats.model_calls:03d}'
         self.record.save_image(context['image'], name)
+        context['frame'] = name
 
     def _log_answer(self, task, context, move, info, plan_result):
         if self.record is None:
@@ -252,6 +282,9 @@ class TaskDriver(RosInterface):
         self.record.event('answer', {
             'step': task.stats.steps,
             'tip_position': [round(float(v), 4) for v in context['tip_pose'][:3, 3]],
+            'frame': context.get('frame'),
+            'q': [round(float(v), 5) for v in context['q']],
+            'tip_pose': [round(float(v), 5) for v in context['tip_pose'].flatten()],
             'translation_m': [round(float(v), 4) for v in move.translation],
             'rotation_rad': [round(float(v), 4) for v in move.rotation],
             'done': bool(move.done),
