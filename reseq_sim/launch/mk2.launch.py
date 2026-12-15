@@ -6,6 +6,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
 
 
 def launch_setup(context, *args, **kwargs):
@@ -66,7 +67,20 @@ def launch_setup(context, *args, **kwargs):
         }.items(),
     )
 
-    return [rsp, gazebo_launch]
+    actions = [rsp, gazebo_launch]
+    if LaunchConfiguration('arm').perform(context) == 'true':
+        # LED HP on the arm wrist; on the robot the same topic goes to led_controller
+        actions.append(
+            Node(
+                package=package_name,
+                executable='led_sim.py',
+                parameters=[
+                    os.path.join(description_share, 'config', 'led_hp.yaml'),
+                    {'use_sim_time': True},
+                ],
+            )
+        )
+    return actions
 
 
 def generate_launch_description():
