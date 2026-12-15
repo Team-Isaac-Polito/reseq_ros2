@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- Arm chain of the MK2 sim robot, copied from the URDF. Used by the kinematics tests. -->
+<robot name="arm_chain">
+<joint name="mod1__base_pitch_arm_joint" type="revolute"><origin rpy="1.5708 0.2 0" xyz="0 0 0" /><parent link="arm_base_link" /><child link="arm_diff_pitch_link" /><axis xyz="0 0 -1" /><limit effort="10.6" lower="-0.1" upper="2.8" velocity="2" /><dynamics damping="0.5" friction="0.1" /></joint>
+<joint name="mod1__base_roll_arm_joint" type="revolute"><origin rpy="0 0 0" xyz="0 0 0" /><parent link="arm_diff_pitch_link" /><child link="arm_diff_roll_link" /><axis xyz="1 0 0" /><limit effort="10.6" lower="-3.14" upper="3.14" velocity="2" /><dynamics damping="0.5" friction="0.1" /></joint>
+<joint name="mod1__elbow_pitch_arm_joint" type="revolute"><origin rpy="0 0 0.2" xyz="-0.28857 0 0" /><parent link="arm_diff_roll_link" /><child link="arm_pitch_forearm_link" /><axis xyz="0 0 1" /><limit effort="10.6" lower="-0.1" upper="2.88" velocity="2" /><dynamics damping="0.5" friction="0.1" /></joint>
+<joint name="mod1__forearm_roll_arm_joint" type="revolute"><origin rpy="0.2618 -1.5708 3.14" xyz="0.15351 0.074002 0" /><parent link="arm_pitch_forearm_link" /><child link="arm_roll_forearm_link" /><axis xyz="0 0 1" /><limit effort="1.5" lower="-3.14" upper="3.14" velocity="1" /><dynamics damping="0.5" friction="0.1" /></joint>
+<joint name="mod1__wrist_pitch_arm_joint" type="revolute"><origin rpy="-0.25 0 0" xyz="0 0 0.05447" /><parent link="arm_roll_forearm_link" /><child link="arm_pitch_wrist_link" /><axis xyz="-1 0 0" /><limit effort="1.5" lower="-0.46" upper="1.57" velocity="1" /><dynamics damping="0.5" friction="0.1" /></joint>
+<joint name="mod1__wrist_roll_arm_joint" type="revolute"><origin rpy="0 0 0" xyz="0 0 0" /><parent link="arm_pitch_wrist_link" /><child link="arm_roll_wrist_link" /><axis xyz="0 0 -1" /><limit effort="1.5" lower="-3.14" upper="3.14" velocity="1" /><dynamics damping="0.5" friction="0.1" /></joint>
+<joint name="cameras_holder_joint" type="fixed"><origin rpy="1.57 -1.57 0" xyz="0 -0.03 0.15" /><parent link="arm_roll_wrist_link" /><child link="cameras_holder_link" /></joint>
+</robot>
