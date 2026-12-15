@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Simulated LED HP: applies /led_controller/commands to a Gazebo light.
+"""
+Simulated LED HP: applies /led_controller/commands to a Gazebo light.
 
 On the robot the same topic feeds led_controller (CAN 0x75). In simulation the Light message
 reaches the world's light_config topic through ros_gz_bridge (see launch/gazebo_launch.py).
@@ -7,9 +8,9 @@ reaches the world's light_config topic through ros_gz_bridge (see launch/gazebo_
 
 import math
 
-import rclpy
-import rclpy.executors
 from geometry_msgs.msg import Pose
+from rclpy import init, spin, try_shutdown
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from ros_gz_interfaces.msg import Light
 from std_msgs.msg import ColorRGBA, Float64MultiArray
@@ -32,7 +33,7 @@ PARAMS = {
 
 
 def to_brightness(value):
-    """Rounds and clamps a command to the uint8 sent on CAN 0x75, None if NaN."""
+    """Round and clamp a command to the uint8 sent on CAN 0x75, None if NaN."""
     if value is None or math.isnan(value):
         return None
     return int(min(max(round(value), 0), 255))
@@ -102,14 +103,14 @@ class LedSim(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    init(args=args)
     try:
         node = LedSim()
-        rclpy.spin(node)
-    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
-        rclpy.try_shutdown()
+        try_shutdown()
 
 
 if __name__ == '__main__':
