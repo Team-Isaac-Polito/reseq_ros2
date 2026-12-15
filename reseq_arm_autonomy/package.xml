@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>reseq_arm_autonomy</name>
+  <version>0.1.0</version>
+  <description>Arm task execution, zero-shot policy evaluation and a dexterity test bed for Rese.Q.</description>
+  <maintainer email="team.isaac@polito.it">Team ISAAC</maintainer>
+  <license>GPL-3.0-only</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>trajectory_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>gz_transport_vendor</exec_depend>
+  <exec_depend>gz_msgs_vendor</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-pil</exec_depend>
+  <exec_depend>reseq_ros2</exec_depend>
+  <exec_depend>reseq_sim</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export><build_type>ament_python</build_type></export>
+</package>

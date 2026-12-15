@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# Run and publish the trained arm models. Lives on the HPC: ~/arm_finetune/tools/arm-model
+# (a runtime copy; the source is reseq_arm_autonomy/tools/ in the repo).
+#
+#   arm-model list                       the published models ("releases")
+#   arm-model start [release] [hours]    book a GPU and start the model server (default: latest, 4 h)
+#   arm-model status                     is a model running, where, and for how long
+#   arm-model connect                    the command to run on YOUR machine to reach the model
+#   arm-model stop                       stop the model and free the GPU
+#   arm-model release <checkpoint> <name> [model card]   publish a model (arm autonomy owner)
+#
+# Run it on the HPC login node. It never computes there: the model runs inside a GPU job.
+set -euo pipefail
+
+WORK="$HOME/arm_finetune"
+RELEASES="$WORK/releases"
+JOB_NAME="arm_model"
+LOGIN="${ARM_HPC_LOGIN:-<user>@<hpc-login-node>}"
+LOCAL_PORT="8765"
+
+usage() {
+  sed -n 5,11p "$0"
+  exit 1
+}
+
+# The id of our running model job, or nothing.
+job_id() {
+  squeue -u "$USER" -h -n "$JOB_NAME" -o %i | head -n 1
+}
+
+# Turn 'latest' into the real release name.
+resolve() {
+  if [ "$1" = "latest" ]; then
+    basename "$(readlink "$RELEASES/latest")"
+  else
+    echo "$1"
+  fi
+}
+
+list() {
+  if [ ! -d "$RELEASES" ] || [ -z "$(ls -A "$RELEASES")" ]; then
+    echo "No releases yet."
+    return
+  fi
+  echo "Releases, newest first (latest = $(resolve latest)):"
+  ls -1t "$RELEASES" | grep -v '^latest$' | sed 's/^/  /'
+}
+
+start() {
+  local release hours id
+  release="$(resolve "${1:-latest}")"
+  hours="${2:-4}"
+  if [ ! -f "$RELEASES/$release/model/model.safetensors" ]; then
+    echo "There is no release called '$release'. See: arm-model list" >&2
+    exit 1
+  fi
+  if [ -n "$(job_id)" ]; then
+    echo "A model is already running. Use 'arm-model status', 'connect' or 'stop'." >&2
+    exit 1
+  fi
+  echo "Booking one GPU for $hours h ..."
+  salloc --no-shell --job-name="$JOB_NAME" --partition="${ARM_GPU_PARTITION:?set ARM_GPU_PARTITION to the GPU partition}" --gres=gpu:1 \
+    --cpus-per-task=4 --mem=32G --time="$hours:00:00" 2>&1 | tail -n 1
+  id="$(job_id)"
+  if [ -z "$id" ]; then
+    echo "The booking failed. Try again later." >&2
+    exit 1
+  fi
+  echo "$release" > "$WORK/run/model-$id.release"
+  echo "Job $id: starting $release (about a minute) ..."
+  # nohup keeps the server alive after you log out; srun runs it inside the GPU job.
+  nohup srun --jobid="$id" --overlap bash -l "$WORK/scripts/serve_smolvla.sh" \
+    "$RELEASES/$release/model" > "$WORK/run/srun-model-$id.log" 2>&1 < /dev/null &
+  disown
+  for _ in $(seq 1 60); do
+    if grep -q 'SmolVLA ready' "$WORK/run/serve_$id.log" 2>/dev/null; then
+      echo "Ready."
+      connect
+      return
+    fi
+    sleep 5
+  done
+  echo "The model did not get ready. Last log lines:" >&2
+  tail -n 20 "$WORK/run/serve_$id.log" >&2
+  exit 1
+}
+
+status() {
+  local id
+  id="$(job_id)"
+  if [ -z "$id" ]; then
+    echo "No model is running."
+    return
+  fi
+  echo "Model $(cat "$WORK/run/model-$id.release" 2>/dev/null) in job $id:"
+  squeue -j "$id" -o '  %T, running %M, %L left, on %N'
+}
+
+connect() {
+  local id node port
+  id="$(job_id)"
+  if [ -z "$id" ]; then
+    echo "No model is running. Use 'arm-model start' first." >&2
+    exit 1
+  fi
+  node="$(squeue -j "$id" -h -o %N)"
+  port="$(cat "$WORK/run/current-smolvla-port")"
+  echo "On YOUR machine run this, and keep it open while you use the model:"
+  echo
+  echo "  ssh -N -L $LOCAL_PORT:127.0.0.1:$port -J $LOGIN $USER@$node"
+  echo
+  echo "Then the model answers at http://localhost:$LOCAL_PORT/act"
+}
+
+stop() {
+  local id
+  id="$(job_id)"
+  if [ -z "$id" ]; then
+    echo "No model is running."
+    return
+  fi
+  scancel "$id"
+  echo "Stopped job $id. The GPU is free again."
+}
+
+release() {
+  local checkpoint="${1:?checkpoint folder}" name="${2:?release name}" card="${3:-}"
+  local folder="$RELEASES/$name"
+  if [ -e "$folder" ]; then
+    echo "Release $name already exists; pick a new name." >&2
+    exit 1
+  fi
+  if [ ! -f "$checkpoint/model.safetensors" ]; then
+    echo "No model.safetensors in $checkpoint." >&2
+    exit 1
+  fi
+  mkdir -p "$folder"
+  cp -r "$checkpoint" "$folder/model"
+  # The server and the environment recipe let the model run on any GPU machine.
+  cp "$WORK/scripts/smolvla_server.py" "$WORK/scripts/setup_lerobot.sh" "$folder/"
+  if [ -n "$card" ]; then
+    cp "$card" "$folder/MODEL_CARD.md"
+  fi
+  # Checksums of every file, so a download can be checked.
+  (cd "$folder" && find . -type f ! -name SHA256SUMS -print0 | sort -z \
+    | xargs -0 sha256sum > SHA256SUMS)
+  # The model files are read-only, so nobody changes them by accident.
+  chmod -R a-w "$folder/model"
+  ln -sfn "$folder" "$RELEASES/latest"
+  echo "Published $name ($(du -sh "$folder" | cut -f1)); 'latest' points to it."
+}
+
+mkdir -p "$WORK/run"
+case "${1:-}" in
+  list) list ;;
+  start) start "${2:-latest}" "${3:-4}" ;;
+  status) status ;;
+  connect) connect ;;
+  stop) stop ;;
+  release) shift; release "$@" ;;
+  *) usage ;;
+esac

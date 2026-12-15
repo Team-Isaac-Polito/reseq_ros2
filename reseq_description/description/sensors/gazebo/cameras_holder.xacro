@@ -40,7 +40,7 @@
                     <!-- format is okay the default value since the realsense is rgb8-->
                 </image>
                 <clip>
-                    <near>0.28</near>
+                    <near>0.05</near> <!-- colour image: the beak front is 5 cm ahead of the camera; only depth has a minimum range -->
                     <far>10.0</far>
                 </clip>
                 <depth_camera>
