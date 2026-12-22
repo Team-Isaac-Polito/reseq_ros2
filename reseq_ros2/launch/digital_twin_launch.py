@@ -81,6 +81,10 @@ def launch_setup(context, *args, **kwargs):
         LaunchConfiguration('launch_pitch_controllers').perform(context).lower() == 'true'
     )
     passive_yaw = LaunchConfiguration('passive_yaw').perform(context).lower() == 'true'
+    sim_cameras = LaunchConfiguration('sim_cameras').perform(context).lower() == 'true'
+    sim_tracks = (
+        sim_mode == 'true' and LaunchConfiguration('sim_tracks').perform(context).lower() == 'true'
+    )
     arm_max_cartesian_vel = float(LaunchConfiguration('arm_max_cartesian_vel').perform(context))
     arm_max_angular_vel = float(LaunchConfiguration('arm_max_angular_vel').perform(context))
     arm_max_joint_vel = float(LaunchConfiguration('arm_max_joint_vel').perform(context))
@@ -127,6 +131,8 @@ def launch_setup(context, *args, **kwargs):
             'arm': arm_arg,
             'sim_mode': sim_mode,
             'passive_yaw': 'true' if passive_yaw else 'false',
+            'sim_cameras': 'true' if sim_cameras else 'false',
+            'sim_tracks': 'true' if sim_tracks else 'false',
         },
     ).toxml()
 
@@ -166,6 +172,25 @@ def launch_setup(context, *args, **kwargs):
     num_modules = config.get('num_modules', 0)
     for i in range(num_modules):
         body_spawners.append(_spawner(f'diff_controller{i + 1}', external_log_level))
+
+    if sim_tracks:
+        # Converts the rear wheel speeds into track surface speeds
+        launch_config.append(
+            Node(
+                package='reseq_ros2',
+                executable='track_relay',
+                name='track_relay',
+                parameters=[
+                    {
+                        'use_sim_time': True,
+                        'num_modules': num_modules,
+                        'wheel_radius': config['ftl_controller_consts']['r_eq'],
+                        'model_name': 'reseq',
+                    }
+                ],
+                output='screen',
+            )
+        )
 
     if launch_yaw_controllers and not passive_yaw:
         for i in range(num_modules - 1):
@@ -362,6 +387,16 @@ def generate_launch_description():
                 'passive_yaw',
                 default_value='false',
                 description='Leave inter-module yaw joints unactuated',
+            ),
+            DeclareLaunchArgument(
+                'sim_cameras',
+                default_value='true',
+                description='Simulate the RGB-D and thermal cameras (Gazebo only)',
+            ),
+            DeclareLaunchArgument(
+                'sim_tracks',
+                default_value='false',
+                description='Simulate the tracks instead of the wheels (Gazebo only)',
             ),
             DeclareLaunchArgument(
                 'launch_pitch_controllers',

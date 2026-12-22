@@ -45,6 +45,8 @@
         </xacro:unless>
 
         <link name="${side}_${pos}_wheel_${id}_link">
+        <!-- With the tracks the wheels are only joints for ros2_control -->
+        <xacro:unless value="${track_sim}">
         <visual>
             <origin xyz="0 0 0" rpy="${pi/2} 0 0" />
             <geometry>
@@ -59,6 +61,7 @@
             <cylinder radius="${EquivalentWheelDiameter/2}" length="${TrackWidth}" />
             </geometry>
         </collision>
+        </xacro:unless>
 
         <xacro:inertial_cylinder_y mass="${WheelMass}" length="${TrackWidth}"
             radius="${EquivalentWheelDiameter/2}">

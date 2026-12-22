@@ -12,6 +12,7 @@
     </joint>
     
     <xacro:arg name="sim_mode" default="false" />
+    <xacro:arg name="sim_cameras" default="true" />
     <xacro:arg name="version" default="mk2" />
     <xacro:arg name="controllers_config_file" default="$(find reseq_description)/config/reseq_controllers.yaml" />
     
