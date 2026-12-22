@@ -4,6 +4,10 @@
   <xacro:arg name="use_ros2_control" default="true"/>
   <xacro:arg name="sim_mode" default="false"/>
   <xacro:arg name="passive_yaw" default="false"/>
+  <!-- Gazebo only: simulate the RGB-D and thermal cameras (false = faster) -->
+  <xacro:arg name="sim_cameras" default="true"/>
+  <!-- Gazebo only: simulate the tracks instead of the wheels -->
+  <xacro:arg name="sim_tracks" default="true"/>
 
   <xacro:include filename="$(find reseq_description)/description/macros/reseq_parameters.xacro" />
 

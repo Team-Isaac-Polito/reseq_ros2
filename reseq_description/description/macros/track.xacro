@@ -1,0 +1,115 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <!--
+        Creates one track of a chassis given its side (Gazebo only, see sim_tracks).
+        The track is a box plus two cylinders, its surface is moved by TrackController.
+
+        @param id: the id of the chassis (starting from 1)
+        @param side: left/right
+    -->
+
+    <xacro:macro name="track_factory" params="id side">
+
+        <!-- Same side convention as wheel_factory (ROS: left = +y) -->
+        <xacro:property name="side_sign" value="${1 if side == 'left' else -1}" />
+
+        <joint name="mod${id}__${side}_track_joint" type="fixed">
+            <parent link="chassis${id}_link" />
+            <child link="${side}_track_${id}_link" />
+            <origin xyz="0 ${side_sign*(ModuleWidth/2-TrackWidth/2)} 0" rpy="0 0 0" />
+        </joint>
+
+        <!-- Keep the track as a separate link, TrackController looks it up by name -->
+        <gazebo reference="mod${id}__${side}_track_joint">
+            <preserveFixedJoint>true</preserveFixedJoint>
+        </gazebo>
+
+        <link name="${side}_track_${id}_link">
+            <!-- The box is 2 mm inside the rollers: fewer contact points on flat ground -->
+            <collision>
+                <geometry>
+                    <box size="${WheelBase} ${TrackWidth} ${EquivalentWheelDiameter-0.004}" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin xyz="${WheelBase/2} 0 0" rpy="${pi/2} 0 0" />
+                <geometry>
+                    <cylinder radius="${EquivalentWheelDiameter/2}" length="${TrackWidth}" />
+                </geometry>
+            </collision>
+            <collision>
+                <origin xyz="${-WheelBase/2} 0 0" rpy="${pi/2} 0 0" />
+                <geometry>
+                    <cylinder radius="${EquivalentWheelDiameter/2}" length="${TrackWidth}" />
+                </geometry>
+            </collision>
+
+            <!-- Dark belt around a light grey frame. Colors are inline because Gazebo resolves
+                 named materials only for the first visual of a link -->
+            <xacro:property name="belt" value="0.006" />
+            <xacro:property name="belt_rgba" value="0.08 0.08 0.08 1" />
+            <xacro:property name="frame_rgba" value="0.6 0.6 0.6 1" />
+            <visual>
+                <geometry>
+                    <box size="${WheelBase} ${TrackWidth} ${EquivalentWheelDiameter}" />
+                </geometry>
+                <material name="TrackBelt"><color rgba="${belt_rgba}" /></material>
+            </visual>
+            <visual>
+                <origin xyz="${WheelBase/2} 0 0" rpy="${pi/2} 0 0" />
+                <geometry>
+                    <cylinder radius="${EquivalentWheelDiameter/2}" length="${TrackWidth}" />
+                </geometry>
+                <material name="TrackBelt"><color rgba="${belt_rgba}" /></material>
+            </visual>
+            <visual>
+                <origin xyz="${-WheelBase/2} 0 0" rpy="${pi/2} 0 0" />
+                <geometry>
+                    <cylinder radius="${EquivalentWheelDiameter/2}" length="${TrackWidth}" />
+                </geometry>
+                <material name="TrackBelt"><color rgba="${belt_rgba}" /></material>
+            </visual>
+            <visual>
+                <geometry>
+                    <box size="${WheelBase} ${TrackWidth+0.002} ${EquivalentWheelDiameter-2*belt}" />
+                </geometry>
+                <material name="TrackFrame"><color rgba="${frame_rgba}" /></material>
+            </visual>
+            <visual>
+                <origin xyz="${WheelBase/2} 0 0" rpy="${pi/2} 0 0" />
+                <geometry>
+                    <cylinder radius="${EquivalentWheelDiameter/2-belt}" length="${TrackWidth+0.002}" />
+                </geometry>
+                <material name="TrackFrame"><color rgba="${frame_rgba}" /></material>
+            </visual>
+            <visual>
+                <origin xyz="${-WheelBase/2} 0 0" rpy="${pi/2} 0 0" />
+                <geometry>
+                    <cylinder radius="${EquivalentWheelDiameter/2-belt}" length="${TrackWidth+0.002}" />
+                </geometry>
+                <material name="TrackFrame"><color rgba="${frame_rgba}" /></material>
+            </visual>
+
+            <xacro:inertial_box mass="${TrackMass}" x="${WheelBase+EquivalentWheelDiameter}"
+                y="${TrackWidth}" z="${EquivalentWheelDiameter}">
+                <origin xyz="0 0 0" rpy="0 0 0" />
+            </xacro:inertial_box>
+        </link>
+
+        <gazebo reference="${side}_track_${id}_link">
+            <mu1>${TrackMu1}</mu1>
+            <mu2>${TrackMu2}</mu2>
+            <fdir1>1 0 0</fdir1>
+        </gazebo>
+
+        <!-- Velocity limits: traction joint limit * wheel radius -->
+        <gazebo>
+            <plugin filename="gz-sim-track-controller-system" name="gz::sim::systems::TrackController">
+                <link>${side}_track_${id}_link</link>
+                <min_velocity>${-TractionVelocity*EquivalentWheelDiameter/2}</min_velocity>
+                <max_velocity>${TractionVelocity*EquivalentWheelDiameter/2}</max_velocity>
+            </plugin>
+        </gazebo>
+
+    </xacro:macro>
+</robot>

@@ -15,17 +15,27 @@
   <!-- All values are in meters, radiants, kg -->
   
   <xacro:property name="toll" value="0.001"/>
+
+  <!-- Gazebo only: simulate the tracks instead of the wheels -->
+  <xacro:arg name="sim_tracks" default="false"/>
+  <xacro:property name="track_sim" value="${'$(arg sim_mode)' == 'true' and '$(arg sim_tracks)' == 'true'}"/>
   
   <!-- chassis related -->
   <xacro:property name="NumModules" value="${config['num_modules']}"/>
   <xacro:property name="WheelBase" value="${config['xacro']['WheelBase']}"/>
   <xacro:property name="EquivalentWheelDiameter" value="${r_eq*2}"/>
   <xacro:property name="ModuleWidth" value="${config['xacro']['ModuleWidth']}"/>
-  <xacro:property name="TrackWidth" value="${config['xacro']['TrackWidth']}"/>
+  <xacro:property name="TrackWidth" value="${config['xacro']['SimTrackWidth' if track_sim else 'TrackWidth']}"/>
+  <xacro:property name="BodyWidth" value="${config['xacro']['SimBodyWidth'] if track_sim else ModuleWidth-2*TrackWidth-2*toll}"/>
   <xacro:property name="ChassisTopAndBottomClearance" value="${config['xacro']['ChassisTopAndBottomClearance']}"/>
   
   <xacro:property name="WheelMass" value="${config['xacro']['WheelMass']}"/>
   <xacro:property name="ChassisMass" value="${config['xacro']['ChassisMass']}"/>
+
+  <!-- track simulation related -->
+  <xacro:property name="TrackMass" value="${config['xacro']['TrackMass']}"/>
+  <xacro:property name="TrackMu1" value="${config['xacro']['TrackMu1']}"/>
+  <xacro:property name="TrackMu2" value="${config['xacro']['TrackMu2']}"/>
 
   <!-- joint related -->
   <xacro:property name="JointDiameter" value="${config['xacro']['JointDiameter']}"/>

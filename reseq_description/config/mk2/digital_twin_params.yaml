@@ -6,6 +6,13 @@ xacro:
   WheelMass: 0.1
   ChassisMass: 2.5
 
+  # Track simulation only (sim_tracks)
+  SimTrackWidth: 0.0765  # from the CAD model
+  SimBodyWidth: 0.050    # from the CAD model
+  TrackMass: 0.3         # belt only, estimated
+  TrackMu1: 0.8          # friction along the track, to be tuned
+  TrackMu2: 0.5          # lateral friction, to be tuned
+
   JointDiameter: 0.0709
   JointABottomClearance: 0.0379
   JointAMass: 0.1
